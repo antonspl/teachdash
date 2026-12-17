@@ -4547,7 +4547,7 @@ cat >"$mr/bin/gh" <<'SH'
 echo "$*" >>"$MR/calls"
 case "$1 $2" in
   "api repos/o/r/actions/runs/123/jobs?per_page=100") cat "$MR/jobs.json" ;;
-  "run view") cat "$MR/log.txt" ;;
+  "api repos/o/r/actions/jobs/"*"/logs") cat "$MR/log.txt" ;;
   "api repos/o/r/commits/"*"/pulls") [ ! -f "$MR/pulls-fail" ] || exit 1; cat "$MR/pulls.json" ;;
   "label list") cat "$MR/labels.json" ;;
   "issue list") cat "$MR/issues.json" ;;
@@ -4575,8 +4575,8 @@ mr_reset() {
   printf '[]\n' >"$mr/pulls.json"
   printf '[]\n' >"$mr/labels.json"
   printf '[]\n' >"$mr/issues.json"
-  printf 'backend\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\n' >"$mr/log.txt"
-  printf '{"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Test","conclusion":"failure"}]},{"name":"frontend","conclusion":"success","steps":[]},{"name":"ci-ok","conclusion":"failure","steps":[{"name":"Require every job to succeed","conclusion":"failure"}]}]}\n' >"$mr/jobs.json"
+  printf '2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\n' >"$mr/log.txt"
+  printf '{"jobs":[{"name":"backend","id":501,"conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Test","conclusion":"failure"}]},{"name":"frontend","conclusion":"success","steps":[]},{"name":"ci-ok","conclusion":"failure","steps":[{"name":"Require every job to succeed","conclusion":"failure"}]}]}\n' >"$mr/jobs.json"
   : >"$mr/calls"
 }
 mr_run() {
@@ -4597,7 +4597,7 @@ if [ "$have_jq" = 1 ]; then
   check "main-red: the body has the run link and the SHA" "1 1" "$(grep -c 'Run: https://github.com/o/r/actions/runs/123' "$mr/body-901") $(grep -c "SHA: $mr_sha" "$mr/body-901")"
   check "main-red: a merged-PR lookup that returns nothing says no PR found" 1 "$(grep -c 'Merged PR: no PR found' "$mr/body-901")"
   check "main-red: the output is one line with the issue" "main red: LessonServiceTest.startsLesson: created https://github.com/o/r/issues/901" "$mr_out"
-  check "main-red: only the failed Test step reads the log, ci-ok is ignored" "1" "$(grep -c '^run view 123 --log-failed' "$mr/calls")"
+  check "main-red: only the failed Test step reads the log, ci-ok is ignored" "1" "$(grep -c '^api repos/o/r/actions/jobs/501/logs' "$mr/calls")"
 
   # The same lookup failing (not just empty) also says no PR found.
   mr_reset
@@ -4635,8 +4635,8 @@ if [ "$have_jq" = 1 ]; then
 
   # Two failed tests and a failed Playwright step: three issues, one per name.
   mr_reset
-  printf 'backend\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\nbackend\tTest\t2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
-  printf '{"jobs":[{"name":"backend","conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"e2e (phone-chrome)","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Run Playwright","conclusion":"failure"}]},{"name":"e2e (desktop-chromium)","conclusion":"success","steps":[]}]}\n' >"$mr/jobs.json"
+  printf '2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\n2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
+  printf '{"jobs":[{"name":"backend","id":501,"conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"e2e (phone-chrome)","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Run Playwright","conclusion":"failure"}]},{"name":"e2e (desktop-chromium)","conclusion":"success","steps":[]}]}\n' >"$mr/jobs.json"
   mr_run
   check "main-red: two failed tests and one failed step give three issues" "0 3" "$mr_rc $(mr_creates)"
   check "main-red: the titles are the two tests and the job with its step" $'main red: e2e phone-chrome Run Playwright\nmain red: LessonServiceTest.startsLesson\nmain red: OtherTest.works' "$(cat "$mr"/title-901 <(echo) "$mr"/title-902 <(echo) "$mr"/title-903)"
@@ -4645,11 +4645,11 @@ if [ "$have_jq" = 1 ]; then
   mr_reset
   printf '{"jobs":[{"name":"frontend","conclusion":"failure","steps":[{"name":"Lint","conclusion":"failure"}]}]}\n' >"$mr/jobs.json"
   mr_run
-  check "main-red: a failed non-test step is named by job and step and reads no log" "main red: frontend Lint 0" "$(cat "$mr/title-901") $(grep -c '^run view' "$mr/calls" || true)"
+  check "main-red: a failed non-test step is named by job and step and reads no log" "main red: frontend Lint 0" "$(cat "$mr/title-901") $(grep -c 'actions/jobs/.*/logs' "$mr/calls" || true)"
 
   # Two issues for two failed tests when one of them already has an issue: one comment, one create.
   mr_reset
-  printf 'backend\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\nbackend\tTest\t2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
+  printf '2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\n2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
   printf '[{"number":77,"title":"main red: OtherTest.works"}]\n' >"$mr/issues.json"
   mr_run
   check "main-red: one test has an open issue and one has none: one comment and one create" "1 1" "$(mr_comments) $(mr_creates)"
@@ -4674,7 +4674,7 @@ if [ "$have_jq" = 1 ]; then
 
   # One comment and one create: one output line each.
   mr_reset
-  printf 'backend\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\nbackend\tTest\t2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
+  printf '2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\n2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
   printf '[{"number":77,"title":"main red: LessonServiceTest.startsLesson"}]\n' >"$mr/issues.json"
   mr_run
   check "main-red: the output has one line per name" 2 "$(printf '%s\n' "$mr_out" | wc -l | tr -d ' ')"
