@@ -85,8 +85,11 @@ the spec phase (scenarios with no tests yet); `backend` (the `Test` step) in the
 tests phase of a backend change (tests fail by design); in a frontend change
 `coverage` stays red from the first ticked task until the last task group lands its
 tests (a frontend change has no tests phase). A format failure (`Check formatting`)
-is not expected red. Pull requests run Playwright on desktop Chromium only. `main`
-runs all 3 projects, and a phone failure there is fixed later.
+is not expected red. Pull requests run no Playwright tests, so `ci-ok` on a PR does
+not include e2e. After a merge, `main` runs the e2e suite on all 3 projects (desktop
+Chromium, phone Chrome, phone Safari), and `ci-ok` on `main` needs it. A red `main`
+opens an issue titled `main red: <name>`, one per failed test or step; fix it
+at once. Run the Playwright tests of a frontend change locally.
 
 **Specs reach `main` only at the end.** A change's spec is not on `main` until
 its whole PR merges. A change that depends on another unmerged change branches

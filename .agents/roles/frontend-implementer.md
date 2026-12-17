@@ -54,7 +54,7 @@ Steps:
      Playwright config is). The `--grep-invert zshots` stays while the temporary
      `frontend/e2e/zshots.spec.ts` exists.
    - the full suite on all 3 projects is not yours: the `test-runner` runs it after the last
-     slice. Never run Playwright unfiltered while the `zshots` file exists: it would run it
+     slice (CI runs no e2e on a PR). Never run Playwright unfiltered while the `zshots` file exists: it would run it
      on the phone projects and write desktop-named PNGs from phone viewports.
    - for the final screenshot run: `npm --prefix frontend run test:e2e -- zshots --project=desktop-chromium`
      (the stack must be freshly built, see the next paragraph).
