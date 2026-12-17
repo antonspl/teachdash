@@ -131,6 +131,12 @@
     row-gap: var(--space-adjacent);
     min-inline-size: 0;
   }
+
+  /* The label box takes the height of its own lines, not of the shared row, so the label of a
+     field that wraps is taller than the others. */
+  .grid > * > label {
+    align-self: start;
+  }
 }
 
 .addRow {

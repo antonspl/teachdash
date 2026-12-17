@@ -572,7 +572,7 @@ function readFields(answer: Locator, hint: string) {
           field: rect(field),
           label: rect(label),
           labelText: (label.textContent ?? '').trim(),
-          // the label box stretches to its grid row; the lines of its text are what differ
+          // the lines of its text, to tell a wrapped label from a one-line one
           labelLines: (() => {
             const range = document.createRange()
             range.selectNodeContents(label)
@@ -720,9 +720,13 @@ for (const run of layoutRuns) {
             near(each.input.height, first.input.height)
           }
           // in ru the label «Единица измерения (необязательно)» takes two lines or more while
-          // «Верный ответ» and «Допуск» take one, so the equal tops are not trivial (the boxes
-          // of the labels stretch to the row, so the lines of the text are counted)
+          // «Верный ответ» and «Допуск» take one, so the three label boxes differ in height
+          // and the equal tops are not trivial
           if (lang === 'ru') {
+            const heights = fields.fields.map((each) => each.label.height)
+            expect(heights[2]).toBeGreaterThan(heights[0] + 1)
+            expect(heights[2]).toBeGreaterThan(heights[1] + 1)
+            expect(new Set(heights.map(Math.round)).size).toBe(2)
             const lines = fields.fields.map((each) => each.labelLines)
             expect(lines[0]).toBe(1)
             expect(lines[1]).toBe(1)
