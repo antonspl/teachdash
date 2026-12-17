@@ -14,14 +14,13 @@ import { App } from '../../App'
 import en from '../../i18n/en.json'
 import { setWide } from '../../test-viewport'
 import { ITEM_TYPES, ItemTypesContext } from '../registry'
-import { trueFalseEntry } from './entry'
 
 // The preview of a true-false item in the editor (web-item-true-false R4-S7 and R4-S8) over
-// the application's registry plus the true-false entry (it is registered in a later step), with
+// the application's registry (it holds the true-false entry), with
 // the backend answered by `fetch` stubs.
 
 const fetchMock = vi.fn()
-const registry = [...ITEM_TYPES, trueFalseEntry]
+const registry = ITEM_TYPES
 
 // jsdom has no layout: the menu's placement would find its opener off screen.
 vi.mock('../../ui/overlayPosition', async (importActual) => ({

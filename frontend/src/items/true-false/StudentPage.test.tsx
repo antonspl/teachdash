@@ -8,14 +8,13 @@ import en from '../../i18n/en.json'
 import ru from '../../i18n/ru.json'
 import { setWide } from '../../test-viewport'
 import { ITEM_TYPES, ItemTypesContext } from '../registry'
-import { trueFalseEntry } from './entry'
 
 // The student's lesson page with the true-false entry (web-item-true-false R4-S10), over the
-// application's registry plus the entry (registered in a later step). The widths of the item
+// application's registry, which holds the entry. The widths of the item
 // column are computed layout, which is in `e2e/itemTrueFalse.spec.ts`.
 
 const fetchMock = vi.fn()
-const registry = [...ITEM_TYPES, trueFalseEntry]
+const registry = ITEM_TYPES
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
