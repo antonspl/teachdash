@@ -1957,16 +1957,17 @@ for (const run of rowRuns) {
       group.getByText(text.groups.questions, { exact: true }),
     ).toBeVisible()
     const entries = group.getByRole('button')
-    await expect(entries).toHaveCount(3)
+    await expect(entries).toHaveCount(4)
     await expect(entries.nth(0)).toContainText(text.types.test.full)
-    await expect(entries.nth(1)).toContainText(text.types.numeric.full)
-    await expect(entries.nth(2)).toContainText(text.types.freeText.full)
-    await expect(entries.nth(1)).toContainText(text.types.numeric.description)
+    await expect(entries.nth(1)).toContainText(text.types.trueFalse.full)
+    await expect(entries.nth(2)).toContainText(text.types.numeric.full)
+    await expect(entries.nth(3)).toContainText(text.types.freeText.full)
+    await expect(entries.nth(2)).toContainText(text.types.numeric.description)
     await expect(
-      entries.nth(1).getByText(text.types.numeric.full, { exact: true }),
+      entries.nth(2).getByText(text.types.numeric.full, { exact: true }),
     ).toHaveCSS('font-weight', '600')
     await expect(
-      entries.nth(1).getByText(text.types.numeric.description, { exact: true }),
+      entries.nth(2).getByText(text.types.numeric.description, { exact: true }),
     ).toHaveCSS(
       'color',
       await resolved(page, 'color', 'var(--color-text-muted)'),
