@@ -1510,6 +1510,55 @@ test.each(
   },
 )
 
+test.each(UIS)(
+  '[web-item-reorder/R2-S17] Another item that is opened shows none of the flags, line, status or marks of the first, UI language $ui',
+  async ({ ui }) => {
+    const first = payloadOf(
+      'words',
+      e(['I', 'like', 'green', 'apples']),
+      e(['cat', 'dog']),
+    )
+    const second = {
+      ...itemOf(payloadOf('words', e(['red', 'car']), e(['big', 'dog'])), 1),
+      id: 't2',
+      position: 2,
+    }
+    await i18next.changeLanguage(ui)
+    backend([itemOf(first), second], {}, ui === 'ru' ? 'ru' : null)
+    open('?item=t1')
+    await within(
+      await screen.findByRole('region', { name: /^(Item|Элемент)$/ }),
+    ).findByRole('group', { name: label() })
+    pick(ui, 'letters')
+    expect(lines(1)).toEqual([unitLine(2, 4)])
+    expect(status().textContent).toBe(flagText('1'))
+    expect(modeLine()).not.toBeNull()
+    expect(marked()).toEqual([area(1)])
+
+    const list = (
+      await screen.findAllByRole('list', {
+        name: i18next.t('items.listLabel', { title: 'Vocabulary' }),
+      })
+    )[0]
+    const rowButtons = within(list).getAllByRole('button')
+    expect(rowButtons).toHaveLength(2)
+    fireEvent.click(rowButtons[1])
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: bundle().items.discard.confirm,
+      }),
+    )
+    await waitFor(() => expect(texts()).toEqual(['red car', 'big dog']))
+    expect(radioOf(ui, 'words').checked).toBe(true)
+    noMarks()
+    expect(modeLine()).toBeNull()
+    expect(lines(1)).toEqual([])
+    expect(lines(2)).toEqual([])
+    expect(isOver(1)).toEqual([false, false])
+    expect(status().textContent).toBe('')
+  },
+)
+
 // R2-S24 and R2-S25: one run for each text, in both languages.
 
 type Run = {
