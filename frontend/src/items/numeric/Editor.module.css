@@ -133,9 +133,10 @@
   }
 
   /* The label box takes the height of its own lines, not of the shared row, so the label of a
-     field that wraps is taller than the others. */
+     field that wraps is taller than the others; it sits at the end of the row, so each label
+     stands --space-adjacent over its input. */
   .grid > * > label {
-    align-self: start;
+    align-self: end;
   }
 }
 
