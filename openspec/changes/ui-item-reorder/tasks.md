@@ -11,8 +11,8 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 2. The Editor: shell, mode group, entries, chips, counters, dialog
 
-- [ ] 2.1 `frontend/src/items/reorder/RemoveEntryDialog.tsx` (the fourth copy of the remove dialog on `ui/Dialog.tsx`, `items.reorder.removeDialog.*`, the accurate body) and `frontend/src/items/reorder/Editor.tsx` with its CSS module, part one (design.md decisions 2, 4, 5 without the flags, 7 and 8): the group, the mode fieldset with the three stacked radios and the instruction, the entries (text area, chips, count, hint input), the counters, "Add entry", remove with its dialog, move, the focus map, the resync and the emitted payload (a blank hint omitted, an unedited entry's stored units kept until its first edit). Vitest tests of web-item-reorder/R2-S1, R2-S3, R2-S4, R2-S9, R2-S10, R2-S19 to R2-S23 and the component part of R2-S2 in en and ru over a stubbed save and the application registry (R2-S9 includes the literal run of the chips and the hint).
-- [ ] 2.2 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh`.
+- [x] 2.1 `frontend/src/items/reorder/RemoveEntryDialog.tsx` (the fourth copy of the remove dialog on `ui/Dialog.tsx`, `items.reorder.removeDialog.*`, the accurate body) and `frontend/src/items/reorder/Editor.tsx` with its CSS module, part one (design.md decisions 2, 4, 5 without the flags, 7 and 8): the group, the mode fieldset with the three stacked radios and the instruction, the entries (text area, chips, count, hint input), the counters, "Add entry", remove with its dialog, move, the focus map, the resync and the emitted payload (a blank hint omitted, an unedited entry's stored units kept until its first edit). Vitest tests of web-item-reorder/R2-S1, R2-S3, R2-S4, R2-S9, R2-S10, R2-S19 to R2-S23 and the component part of R2-S2 in en and ru over a stubbed save and the application registry (R2-S9 includes the literal run of the chips and the hint).
+- [x] 2.2 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh`.
 
 ## 3. The Editor: mode change, flags, status, check and mapper
 
