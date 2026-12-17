@@ -49,6 +49,7 @@ Code phase decisions (decided by the main agent on the engineer's delegation, un
 - C-6 `main-red` reads a failed job's own log (`gh api --allow-escape-sequences .../actions/jobs/<id>/logs`, ANSI stripped), because the run log is not available while the run is in progress; names are sorted in C locale. `reduce_name` and `failed_tests` moved from `flake` to `lib.sh`; `flake` behaves the same.
 - C-7 The main-red proof: dispatch run 50121413691 created #770 (closed: the PR's own flow-test failure, fixed), #771 and #772; run 50125269188 commented on #771 and #772 and created #773 for the forced failure (closed). The proof-only pieces were removed in afad7a49.
 - C-8 Frontend Vitest flakes seen on this PR's runs (no frontend change): #774 (commented), #775 (filed).
+- C-9 `main-red` treats a cancelled job (other than `ci-ok` and `main-red`) like a failed one, because GitHub cancels a job that passes its `timeout-minutes`; a hand-cancelled push run on `main` therefore also files an issue (accepted: rare, and the `ci-main` group never cancels a running push run).
 
 ## Why
 
@@ -83,4 +84,3 @@ None. This is tooling with no product behaviour change, so `.openspec.yaml` sets
 - **Changed:** `.github/workflows/ci.yml`, `backend/Dockerfile` (apt retries only), `backend/src/test/resources/application-test.properties`, about 5 to 8 live test classes and helpers, `JobPollerGuardTest`, `CONTRIBUTING.md`, `openspec/workflow.md`, `.agents/roles/*` (listed above), `.agents/orchestrator.md`, `scripts/flow/test`, `scripts/flow/ci-watch`.
 - **New:** `.github/actions/docker-mirror/action.yml`, `backend/Dockerfile.ci`, `infra/docker-compose.ci.yml`, `scripts/flow/main-red`.
 - **Owner approval:** `openspec/workflow.md`, `.agents/roles/` and `scripts/flow/` need the owner's approval (decision 4). After role edits developers run `scripts/setup-agents`.
-- C-9 `main-red` treats a cancelled job (other than `ci-ok` and `main-red`) like a failed one, because GitHub cancels a job that passes its `timeout-minutes`; a hand-cancelled push run on `main` therefore also files an issue (accepted: rare, and the `ci-main` group never cancels a running push run).
