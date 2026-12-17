@@ -56,8 +56,11 @@ while IFS=$'\t' read -r job_id job steps; do
         # The log of the failed job itself: a completed job's log is readable while the run
         # (this one, with main-red inside it) is still in progress. Lines get the two dummy
         # columns that failed_tests strips.
-        read_gh "the CI log" api "repos/$repo/actions/jobs/$job_id/logs"
-        log=$(awk '{ print "j\tj\t" $0 }' <<<"$out")
+        # The log holds terminal escapes: gh refuses to print it without the flag, and the escapes
+        # are stripped so they cannot hide a "Class > test FAILED" line.
+        read_gh "the CI log" api --allow-escape-sequences "repos/$repo/actions/jobs/$job_id/logs"
+        # shellcheck disable=SC2001
+        log=$(sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' <<<"$out" | awk '{ print "j\tj\t" $0 }')
         log_read=1
       fi
       tests=$(failed_tests <<<"$log")
@@ -69,7 +72,7 @@ while IFS=$'\t' read -r job_id job steps; do
     printf '%s %s\n' "$job" "$step" | reduce_name >>"$names"
   done
 done <<<"$failed"
-sort -u "$names" -o "$names"
+LC_ALL=C sort -u "$names" -o "$names"
 
 # The merged PR of the commit: its URL, or "no PR found".
 pr_text="no PR found"

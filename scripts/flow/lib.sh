@@ -645,5 +645,5 @@ failed_tests() {
   local tab=$'\t'
   sed -E "s/^[^${tab}]*${tab}[^${tab}]*${tab}[^ ]* //" |
     sed -nE "s/^([A-Za-z0-9_.\$]+) > (.+) FAILED\$/\\1${tab}\\2/p" |
-    awk -F'\t' '{ n = split($1, p, "."); print p[n] "." $2 }' | reduce_name | sed -E 's/^([^. ]+)\. /\1./' | sort -u
+    awk -F'\t' '{ n = split($1, p, "."); print p[n] "." $2 }' | reduce_name | sed -E 's/^([^. ]+)\. /\1./' | LC_ALL=C sort -u
 }
