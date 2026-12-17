@@ -50,6 +50,26 @@ public class LessonAccessService {
 		access.delete(courseId, studentId, lessonId);
 	}
 
+	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
+	@Transactional
+	public void openAllLessons(UUID teacherId, UUID courseId, UUID studentId) {
+	}
+
+	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
+	@Transactional
+	public void closeAllLessons(UUID teacherId, UUID courseId, UUID studentId) {
+	}
+
+	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
+	@Transactional
+	public void openLessonForAll(UUID teacherId, UUID courseId, UUID lessonId) {
+	}
+
+	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
+	@Transactional
+	public void closeLessonForAll(UUID teacherId, UUID courseId, UUID lessonId) {
+	}
+
 	@Transactional(readOnly = true)
 	public List<LessonAccessItem> list(UUID teacherId, UUID courseId, UUID studentId) {
 		courses.findByIdAndTeacher(courseId, teacherId).orElseThrow(ApiException::notFound);

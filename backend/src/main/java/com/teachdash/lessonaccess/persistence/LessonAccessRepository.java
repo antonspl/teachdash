@@ -62,6 +62,22 @@ public class LessonAccessRepository {
 				.update();
 	}
 
+	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
+	public void insertAllLessonsIfAbsent(UUID courseId, UUID studentId, Instant openedAt) {
+	}
+
+	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
+	public void deleteAllLessons(UUID courseId, UUID studentId) {
+	}
+
+	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
+	public void insertForAllStudentsIfAbsent(UUID courseId, UUID lessonId, Instant openedAt) {
+	}
+
+	// STUB: temporary, empty until pass 2 (bulk-lesson-access)
+	public void deleteForAllStudents(UUID courseId, UUID lessonId) {
+	}
+
 	public List<LessonAccessItem> findLessonsWithAccess(UUID courseId, UUID studentId) {
 		return jdbc.sql("""
 				select l.id, l.title, l.position, a.opened_at
