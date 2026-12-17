@@ -3514,6 +3514,7 @@ case "$1 $2" in
     jq '. + [{"number": 900, "title": "'"$(cat "$FK/create-title")"'"}]' "$FK/issues.json" >"$FK/issues.new" && mv "$FK/issues.new" "$FK/issues.json"
     echo "https://github.com/o/r/issues/900" ;;
   "issue comment")
+    [ ! -f "$MR/comment-fail" ] || exit 1
     num=$3
     while [ $# -gt 0 ]; do [ "$1" = --body-file ] && jq -Rs --arg a alice '{author: {login: $a}, body: .}' "$2" >>"$FK/comments-$num"; shift; done ;;
   "api repos/{owner}/{repo}/issues/"*) echo false ;;
@@ -4546,12 +4547,13 @@ cat >"$mr/bin/gh" <<'SH'
 #!/bin/bash
 echo "$*" >>"$MR/calls"
 case "$1 $2" in
-  "api repos/o/r/actions/runs/123/jobs?per_page=100") cat "$MR/jobs.json" ;;
-  "api --allow-escape-sequences"*) [[ "$3" == repos/o/r/actions/jobs/*/logs ]] && cat "$MR/log.txt" ;;
+  "api repos/o/r/actions/runs/123/jobs?per_page=100") [ ! -f "$MR/jobs-fail" ] || exit 1; cat "$MR/jobs.json" ;;
+  "api --allow-escape-sequences"*) [ ! -f "$MR/log-fail" ] || exit 1; [[ "$3" == repos/o/r/actions/jobs/*/logs ]] && cat "$MR/log.txt" ;;
   "api repos/o/r/commits/"*"/pulls") [ ! -f "$MR/pulls-fail" ] || exit 1; cat "$MR/pulls.json" ;;
   "label list") cat "$MR/labels.json" ;;
   "issue list") cat "$MR/issues.json" ;;
   "issue create")
+    [ ! -f "$MR/create-fail" ] || exit 1
     n=$(($(cat "$MR/n" 2>/dev/null || echo 900) + 1))
     echo "$n" >"$MR/n"
     shift 2
@@ -4562,6 +4564,7 @@ case "$1 $2" in
     done
     echo "https://github.com/o/r/issues/$n" ;;
   "issue comment")
+    [ ! -f "$MR/comment-fail" ] || exit 1
     num=$3
     shift 3
     while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$MR/comment-$num"; shift; done ;;
@@ -4571,7 +4574,7 @@ SH
 chmod +x "$mr/bin/gh"
 mr_sha=0123456789abcdef0123456789abcdef01234567
 mr_reset() {
-  rm -rf "$mr"/calls "$mr"/n "$mr"/body-* "$mr"/title-* "$mr"/comment-* "$mr"/pulls-fail "$mr"/PWNED
+  rm -rf "$mr"/calls "$mr"/n "$mr"/body-* "$mr"/title-* "$mr"/comment-* "$mr"/pulls-fail "$mr"/PWNED "$mr"/log-fail "$mr"/jobs-fail "$mr"/create-fail "$mr"/comment-fail
   printf '[]\n' >"$mr/pulls.json"
   printf '[]\n' >"$mr/labels.json"
   printf '[]\n' >"$mr/issues.json"
@@ -4661,6 +4664,56 @@ if [ "$have_jq" = 1 ]; then
   check "main-red: shell metacharacters in a step name run nothing" "0 1 no" "$mr_rc $(mr_creates) $([ -e "$mr/PWNED" ] && echo yes || echo no)"
   check "main-red: the title holds the reduced name only" 1 "$(grep -cE '^main red: [A-Za-z0-9_.$ -]+$' "$mr/title-901")"
   check "main-red: the reduced title has no backtick, quote or parenthesis" 0 "$(grep -c '[`"'"'"'();]' "$mr/title-901" || true)"
+
+  # A job cancelled by its timeout counts like a failed one: named by its cancelled step, else "cancelled".
+  mr_reset
+  printf '{"jobs":[{"name":"backend","id":501,"conclusion":"success","steps":[]},{"name":"e2e (phone-chrome)","conclusion":"cancelled","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Run Playwright","conclusion":"cancelled"}]},{"name":"e2e (desktop-chromium)","conclusion":"cancelled","steps":[{"name":"Set up job","conclusion":"success"}]},{"name":"main-red","conclusion":"cancelled","steps":[]},{"name":"ci-ok","conclusion":"failure","steps":[]}]}\n' >"$mr/jobs.json"
+  mr_run
+  check "main-red: cancelled jobs give two issues, ci-ok and main-red are ignored" "0 2" "$mr_rc $(mr_creates)"
+  check "main-red: a cancelled step is named with its job, else the job is named cancelled" $'main red: e2e desktop-chromium cancelled\nmain red: e2e phone-chrome Run Playwright' "$(cat "$mr"/title-901 <(echo) "$mr"/title-902)"
+  mr_reset
+  printf '{"jobs":[{"name":"backend","id":501,"conclusion":"cancelled","steps":[{"name":"Test","conclusion":"cancelled"}]}]}\n' >"$mr/jobs.json"
+  mr_run
+  check "main-red: a cancelled Test step is named by job and step and reads no log" "main red: backend Test 0" "$(cat "$mr/title-901") $(grep -c 'actions/jobs/.*/logs' "$mr/calls" || true)"
+
+  # A failed write exits 1, after the other names were tried.
+  mr_reset
+  printf '2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\n2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
+  : >"$mr/create-fail"
+  mr_run
+  check "main-red: a failed issue create exits 1 after trying every name" "1 2" "$mr_rc $(mr_creates)"
+  mr_reset
+  printf '[{"number":77,"title":"main red: LessonServiceTest.startsLesson"},{"number":78,"title":"main red: OtherTest.works"}]\n' >"$mr/issues.json"
+  printf '2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\n2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$mr/log.txt"
+  : >"$mr/comment-fail"
+  mr_run
+  check "main-red: a failed comment exits 1 after trying every name" "1 2" "$mr_rc $(mr_comments)"
+
+  # A failed Test step without a FAILED line (compile error, crash): the issue is named by job and step.
+  mr_reset
+  printf '2026-01-01T00:00:00Z error: cannot find symbol\n' >"$mr/log.txt"
+  mr_run
+  check "main-red: a failed Test step with no FAILED line falls back to job and step" "0 main red: backend Test" "$mr_rc $(cat "$mr/title-901")"
+
+  # A log that cannot be read: fall back to the step name, the other jobs still get their issue.
+  mr_reset
+  printf '{"jobs":[{"name":"backend","id":501,"conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"frontend","conclusion":"failure","steps":[{"name":"Lint","conclusion":"failure"}]}]}\n' >"$mr/jobs.json"
+  : >"$mr/log-fail"
+  mr_run
+  check "main-red: an unreadable log falls back to the step name and does not stop" "0 2" "$mr_rc $(mr_creates)"
+  check "main-red: the fallback titles" $'main red: backend Test\nmain red: frontend Lint' "$(cat "$mr"/title-901 <(echo) "$mr"/title-902)"
+
+  # A jobs read that keeps failing: exit 3 RETRY, nothing written.
+  mr_reset
+  : >"$mr/jobs-fail"
+  mr_run
+  check "main-red: a failing jobs read exits 3 with RETRY and writes nothing" "3 1 0" "$mr_rc $(printf '%s\n' "$mr_out" | grep -c '^RETRY could not read the jobs of the run') $(mr_creates)"
+
+  # A full page of search hits may hide the real issue: no create, no comment, exit 1.
+  mr_reset
+  jq -n '[range(200) | {number: (. + 1), title: "main red: LessonServiceTest.startsLesson\(.)"}]' >"$mr/issues.json"
+  mr_run
+  check "main-red: a full page of search hits writes nothing and exits 1" "1 0 0" "$mr_rc $(mr_creates) $(mr_comments)"
 
   # No failed job besides ci-ok: refused, nothing written. Missing env: usage error.
   mr_reset
