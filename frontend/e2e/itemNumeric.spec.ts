@@ -812,7 +812,14 @@ for (const run of layoutRuns) {
         const headBox = await rectOf(head)
         const actionsWidth =
           boxes.reduce((sum, box) => sum + box.width, 0) + 2 * space.button
-        const needed = headingBox.width + space.group + actionsWidth
+        // the heading's own content width, not its laid-out box: a heading that grows
+        // (`flex: 1 0 100%`) must not make a head that fits look like one that does not
+        const headingWidth = await heading.evaluate((element) => {
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          return range.getBoundingClientRect().width
+        })
+        const needed = headingWidth + space.group + actionsWidth
         if (run.width === 360) expect(needed).toBeGreaterThan(headBox.width)
         if (needed > headBox.width + 1) {
           expect(actionsBox.y).toBeGreaterThanOrEqual(bottom(headingBox) - 1)
