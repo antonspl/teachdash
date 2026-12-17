@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: R30 The link check is rate limited per client IP
-The link check SHALL be limited per client IP key as in R14, before CSRF and validation, to `teachdash.rate-limit.password-link-check` requests per window; over it: 429 `RATE_LIMITED` with `Retry-After`. Rejected requests count. A new key that finds the key store full drops expired windows first, then below-limit ones (lowest count, then oldest start), never one at or over its limit; if none can be dropped, it gets 429 with `Retry-After`.
+The link check SHALL be limited per client IP key as in R14, before CSRF and validation, to `teachdash.rate-limit.password-link-check` (default 120 per 10 minutes); over it: 429 `RATE_LIMITED` with `Retry-After`. Rejected requests count. A new key that finds the key store full drops expired windows first, then below-limit ones (lowest count, then oldest start), never one at or over its limit; if none can be dropped, it gets 429 with `Retry-After`.
 
 #### Scenario: accounts/R30-S1 Request over the limit is rejected
 - **GIVEN** a link check limit of 2 requests per 10 minutes, and an unused set-password link
