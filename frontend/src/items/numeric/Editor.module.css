@@ -1,0 +1,145 @@
+/* The questions group of the numeric Editor (web-item-numeric R1): a legend, a hint, the
+   question blocks, the Add row and the list-level message. The hint, the list and the Add row
+   are `--space-block` apart, more than the `--space-group` inside a question; the list-level
+   message stays `--space-group` under its Add row. Like a field it is `--space-block` from what
+   follows. The group may shrink below the width of a 100-letter word. */
+.group {
+  min-inline-size: 0;
+  margin: 0 0 var(--space-block);
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0 0 var(--space-adjacent);
+  font-weight: var(--weight-strong);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-block);
+}
+
+/* The Add row with the list-level message under it. */
+.listEnd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--line-height-small);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* Questions are told apart by a divider on top and `--space-section` of padding below it: no
+   card, no indent. */
+.questions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.questions:empty {
+  display: none;
+}
+
+.question {
+  min-inline-size: 0;
+}
+
+.question + .question {
+  padding-block-start: var(--space-section);
+  border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+  min-inline-size: 0;
+}
+
+/* The heading, then "Up", "Down" and "Remove question"; wraps under the heading when it does not
+   fit. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline) var(--space-group);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
+}
+
+/* The three word buttons `--space-button-gap` apart, so no focus ring reaches the next one;
+   `--space-inline` between wrapped lines. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline) var(--space-button-gap);
+}
+
+/* The container of the three fields. A container query matches an ancestor container and never
+   the element itself, so the grid is the inner element, as `.list` and `.grid` in
+   `items/matching/Editor.module.css`. */
+.fields {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+/* Narrow: the answer, the tolerance and the unit stacked `--space-block` apart, each as wide as
+   the form column. */
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-block);
+}
+
+/* From 30rem of the container: three equal columns `--space-group` apart, on three shared rows
+   (the label, the input, the hint and the message). Each field spans the three rows as a
+   subgrid, so the inputs start at the same height though a label wraps to two lines. A subgrid
+   keeps its own gap, so each field sets `row-gap` itself. */
+@container (min-width: 30rem) {
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto auto auto;
+    column-gap: var(--space-group);
+    row-gap: 0;
+  }
+
+  .grid > * {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: var(--space-adjacent);
+    min-inline-size: 0;
+  }
+}
+
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline) var(--space-group);
+}
+
+.counter {
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
