@@ -20,9 +20,9 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 ## 3. The entry, the View and the preview
 
-- [ ] 3.1 `frontend/src/items/true-false/entry.tsx` and its CSS module: the entry (`code` `true-false` from `catalogueRowOf('true-false')`, `initialPayload` `null`, `draftPayload`, `outlineText`, `project` total over `null` and unknown payloads, no `answerBody`, no `AnswerResult`) and the `View` (design.md decision 8). Vitest tests of web-item-true-false/R1-S1 to R1-S3, R4-S1, R4-S3 and R4-S6 (the component part).
-- [ ] 3.2 Component tests of the preview over `ItemTypesContext` with the entry (R4-S7, R4-S8), the lesson preview page over the entry (R4-S9: picks local, no request, no `data-*` answer attribute) and the student lesson page with the entry and no `AnswerResult` (R4-S10, in en and ru).
-- [ ] 3.3 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh`.
+- [x] 3.1 `frontend/src/items/true-false/entry.tsx` and its CSS module: the entry (`code` `true-false` from `catalogueRowOf('true-false')`, `initialPayload` `null`, `draftPayload`, `outlineText`, `project` total over `null` and unknown payloads, no `answerBody`, no `AnswerResult`) and the `View` (design.md decision 8). Vitest tests of web-item-true-false/R1-S1 to R1-S3, R4-S1, R4-S3 and R4-S6 (the component part).
+- [x] 3.2 Component tests of the preview over `ItemTypesContext` with the entry (R4-S7, R4-S8), the lesson preview page over the entry (R4-S9: picks local, no request, no `data-*` answer attribute) and the student lesson page with the entry and no `AnswerResult` (R4-S10, in en and ru).
+- [x] 3.3 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh`.
 
 ## 4. Registration and the existing tests
 
