@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -223,7 +224,7 @@ class InProcessLiveEventHubPresenceTickTest {
 		tick();
 		assertEquals(Set.of(student), hub.connectedStudents(sessionId));
 
-		when(liveSessions.findById(sessionId)).thenThrow(new IllegalStateException("database down"));
+		doThrow(new IllegalStateException("database down")).when(liveSessions).findById(sessionId);
 		tick();
 		assertEquals(Set.of(student), hub.connectedStudents(sessionId));
 
@@ -239,7 +240,7 @@ class InProcessLiveEventHubPresenceTickTest {
 		UUID student = UUID.randomUUID();
 		connectAndDisconnect(student, true);
 		pass(Duration.ofSeconds(11));
-		when(liveSessions.findParticipantIds(sessionId)).thenThrow(new IllegalStateException("database down"));
+		doThrow(new IllegalStateException("database down")).when(liveSessions).findParticipantIds(sessionId);
 
 		tick();
 		verify(liveSessions, times(1)).findParticipantIds(sessionId);
