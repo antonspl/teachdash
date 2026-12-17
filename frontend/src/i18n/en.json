@@ -774,6 +774,46 @@
         "hintMany": "Choose all that apply."
       }
     },
+    "numeric": {
+      "label": "Questions",
+      "hint": "Add {{minQuestions}} to {{maxQuestions}} questions. Each has a correct number and a tolerance; the unit is optional. Use a dot or a comma for decimals. A question is up to {{textLength}} characters, a unit up to {{unitLength}}; a number has up to {{integerDigits}} digits before the decimal point and {{fractionDigits}} after it.",
+      "questionHeading": "Question {{number}}",
+      "questionName": "Question {{number}}, text",
+      "answerLabel": "Correct answer",
+      "toleranceLabel": "Tolerance",
+      "toleranceHint": "Answers within this distance are correct; 0 for exact.",
+      "unitLabel": "Unit (optional)",
+      "addQuestion": "Add question",
+      "removeQuestion": "Remove question",
+      "removeQuestionFor": "Remove question {{number}}",
+      "removeDialog": {
+        "title": "Remove question {{number}}?",
+        "body": "The question and its answer are removed. This cannot be undone.",
+        "cancel": "Keep question",
+        "confirm": "Remove question"
+      },
+      "questionCounter": "Questions: {{count}} of {{max}}",
+      "errors": {
+        "text": {
+          "REQUIRED": "Enter the question.",
+          "TOO_LONG": "The question is longer than {{max}} characters. Shorten it."
+        },
+        "answer": {
+          "REQUIRED": "Enter the correct answer.",
+          "INVALID_FORMAT": "Enter a number such as -12.5."
+        },
+        "tolerance": {
+          "REQUIRED": "Enter the tolerance, or 0 for an exact answer.",
+          "INVALID_FORMAT": "Enter 0 or a positive number such as 0.5."
+        },
+        "unit": {
+          "REQUIRED": "Enter the unit or clear the field.",
+          "TOO_LONG": "The unit is longer than {{max}} characters. Shorten it."
+        },
+        "questionsTooFew": "Add at least {{min}} question.",
+        "questionsTooMany": "Use at most {{max}} questions."
+      }
+    },
     "gapFill": {
       "label": "Text with gaps",
       "hint": "Write each gap in square brackets and separate its accepted answers with a slash, for example: I have a [kitty/cat]. To use [ ] / or \\ as plain text, put a backslash before it.",
