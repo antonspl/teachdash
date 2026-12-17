@@ -19,14 +19,13 @@ import {
   ItemTypesContext,
   type AnyItemTypeEntry,
 } from '../registry'
-import { numericEntry } from './entry'
 
 // The preview of a numeric item in the editor (web-item-numeric R4-S1 and R4-S2) and the
 // keyboard order of R3-S2 (the unit part), over a test registry with the numeric entry through
 // `ItemTypesContext`, with the backend answered by `fetch` stubs.
 
 const fetchMock = vi.fn()
-const registry: readonly AnyItemTypeEntry[] = [...ITEM_TYPES, numericEntry]
+const registry: readonly AnyItemTypeEntry[] = ITEM_TYPES
 
 // jsdom has no layout: the menu's placement would find its opener off screen.
 vi.mock('../../ui/overlayPosition', async (importActual) => ({

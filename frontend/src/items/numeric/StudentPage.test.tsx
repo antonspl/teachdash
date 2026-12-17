@@ -12,13 +12,12 @@ import {
   ItemTypesContext,
   type AnyItemTypeEntry,
 } from '../registry'
-import { numericEntry } from './entry'
 
 // The student's lesson page with the numeric entry (web-item-numeric R4-S6, D13), over a test
 // registry with the entry through `ItemTypesContext`.
 
 const fetchMock = vi.fn()
-const registry: readonly AnyItemTypeEntry[] = [...ITEM_TYPES, numericEntry]
+const registry: readonly AnyItemTypeEntry[] = ITEM_TYPES
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)

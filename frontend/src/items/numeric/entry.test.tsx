@@ -21,7 +21,7 @@ afterEach(async () => {
 })
 
 const View = numericEntry.View
-const registry: readonly AnyItemTypeEntry[] = [...ITEM_TYPES, numericEntry]
+const registry: readonly AnyItemTypeEntry[] = ITEM_TYPES
 
 const TRAIN = 'A train covers 120 km in 2 hours. How fast is it?'
 const FREEZE = 'Freezing point of the solution?'
