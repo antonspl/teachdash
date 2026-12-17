@@ -1610,7 +1610,9 @@ test('[web-item-free-text/R4-S5] The lesson preview page shows the prompt and th
   await expect(main.locator('[aria-live], [role="alert"]')).toHaveCount(0)
   const statuses = await main
     .locator('[role="status"]')
-    .evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''))
+    .evaluateAll((nodes) =>
+      nodes.map((node) => (node.textContent ?? '').replace(/\u00a0/g, '')),
+    )
   for (const status of statuses)
     expect([
       '',
