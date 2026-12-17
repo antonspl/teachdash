@@ -2,7 +2,7 @@
 
 ## 1. Failing tests
 
-- [x] 1.1 Write one backend test per scenario in `specs/items/spec.md` for R10 (12 scenarios) and R11 (8 scenarios) and `specs/homework/spec.md` R2-S11 and R2-S12, with the scenario ID in `@DisplayName` (style of `MoveItemTest`, items R6) and `// given`, `// when`, `// then`; cover `en` and `ru` content; stubs only for the new endpoint, no migration (design 8); verify `scripts/check-scenario-coverage.sh` passes
+- [x] 1.1 Write one backend test per scenario in `specs/items/spec.md` for R10 (12 scenarios) and R11 (8 scenarios; R11-S9 added in task 3.6) and `specs/homework/spec.md` R2-S11 and R2-S12, with the scenario ID in `@DisplayName` (style of `MoveItemTest`, items R6) and `// given`, `// when`, `// then`; cover `en` and `ru` content; stubs only for the new endpoint, no migration (design 8); verify `scripts/check-scenario-coverage.sh` passes
 - [x] 1.2 Write the race tests R10-S12 and R11-S7 with `support.Parallel.run`; R11-S7 repeats the pair for 10 fresh items
 - [x] 1.3 Run `./gradlew test`; verify every new test fails at its THEN step (not in setup) and all other tests pass; R10-S7 and the 403 and 401 parts of R10-S8 may pass already if the stub is secured as a teacher route: report them to the reviewer
 
