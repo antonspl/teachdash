@@ -26,6 +26,15 @@ export type TextInputProps = {
   lang?: string
   // Drops the bottom margin, for a field whose parent spaces it with a gap.
   flush?: boolean
+  // The keyboard a phone opens (`inputmode`).
+  inputMode?: 'text' | 'decimal'
+  // A muted line under the input, which describes it. With the message it stands in one
+  // element after the input, the hint first, so a parent grid can give the field three rows
+  // (label, input, hint and message).
+  hint?: string
+  // `autocapitalize` and `autocorrect` of the input, for a value a phone must not rewrite.
+  autoCapitalize?: 'off'
+  autoCorrect?: 'off'
 }
 
 export function TextInput({
@@ -45,9 +54,15 @@ export function TextInput({
   inputRef,
   lang,
   flush,
+  inputMode,
+  hint,
+  autoCapitalize,
+  autoCorrect,
 }: TextInputProps) {
   const id = useId()
   const errorId = `${id}-error`
+  const hintId = `${id}-hint`
+  const message = error ? <FieldError id={errorId}>{error}</FieldError> : null
   return (
     <div className={flush ? `${styles.field} ${styles.flush}` : styles.field}>
       <label htmlFor={id} className={styles.label}>
@@ -65,10 +80,17 @@ export function TextInput({
           disabled={disabled}
           readOnly={readOnly}
           spellCheck={spellCheck}
+          inputMode={inputMode}
+          autoCapitalize={autoCapitalize}
+          autoCorrect={autoCorrect}
           lang={lang}
           aria-invalid={error || invalid ? true : undefined}
           aria-describedby={
-            [error ? errorId : undefined, describedBy]
+            [
+              hint ? hintId : undefined,
+              error ? errorId : undefined,
+              describedBy,
+            ]
               .filter(Boolean)
               .join(' ') || undefined
           }
@@ -76,7 +98,16 @@ export function TextInput({
         />
         {adornment}
       </div>
-      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
+      {hint ? (
+        <div className={styles.notes}>
+          <p id={hintId} className={styles.hint}>
+            {hint}
+          </p>
+          {message}
+        </div>
+      ) : (
+        message
+      )}
     </div>
   )
 }

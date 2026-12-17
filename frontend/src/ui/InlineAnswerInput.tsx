@@ -7,6 +7,10 @@ import styles from './InlineAnswerInput.module.css'
 // answer; a gap answer is not personal data, so it takes no autocomplete token.
 export function InlineAnswerInput({
   label,
+  labelledBy,
+  id,
+  inputMode,
+  tabularNumbers,
   value,
   onChange,
   lang,
@@ -14,8 +18,16 @@ export function InlineAnswerInput({
   invalid,
   describedBy,
 }: {
-  // The accessible name, for example "Gap 1".
-  label: string
+  // The accessible name, for example "Gap 1". Not given when `labelledBy` names the input.
+  label?: string
+  // The ids of the elements that name the input (`aria-labelledby`), in place of `label`.
+  labelledBy?: string
+  // The id of the input, for a `<label for>`.
+  id?: string
+  // The keyboard a phone opens (`inputmode`).
+  inputMode?: 'text' | 'decimal'
+  // Sets the digits to one width (`font-variant-numeric: tabular-nums`), for numbers.
+  tabularNumbers?: boolean
   value: string
   onChange: (value: string) => void
   // The language of the answer (the course language).
@@ -29,8 +41,17 @@ export function InlineAnswerInput({
   return (
     <input
       type="text"
-      className={invalid ? `${styles.input} ${styles.invalid}` : styles.input}
-      aria-label={label}
+      id={id}
+      className={[
+        styles.input,
+        invalid ? styles.invalid : '',
+        tabularNumbers ? styles.tabular : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      inputMode={inputMode}
+      aria-label={labelledBy ? undefined : label}
+      aria-labelledby={labelledBy}
       aria-invalid={invalid ? true : undefined}
       aria-describedby={describedBy}
       value={value}
