@@ -663,6 +663,8 @@ for (const run of layoutRuns) {
       adjacent: await px(page, '--space-adjacent'),
       button: await px(page, '--space-button-gap'),
       inline: await px(page, '--space-inline'),
+      section: await px(page, '--space-section'),
+      border: await px(page, '--border-width'),
     }
     const rem = await page.evaluate(() =>
       parseFloat(getComputedStyle(document.documentElement).fontSize),
@@ -751,12 +753,9 @@ for (const run of layoutRuns) {
           }
         }
         // in both layouts: the label, the input and the hint
-        const gaps = fields.fields.map(
-          (each) => each.input.y - bottom(each.label),
-        )
-        for (const gap of gaps)
-          expect(gap).toBeGreaterThanOrEqual(space.adjacent - 1)
-        near(Math.min(...gaps), space.adjacent)
+        // every label stands `--space-adjacent` over its input, whatever its height
+        for (const each of fields.fields)
+          near(each.input.y - bottom(each.label), space.adjacent)
         const tolerance = fields.fields[1]
         expect(tolerance.hint).not.toBeNull()
         near(tolerance.hint!.y - bottom(tolerance.input), space.adjacent)
@@ -774,9 +773,84 @@ for (const run of layoutRuns) {
       }
     }
 
+    // and the spacing inside and between the questions
+    const rectOf = (locator: Locator) =>
+      locator.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, width: r.width, height: r.height }
+      })
+    const expectSpacing = async () => {
+      const dividerColor = await resolved(
+        page,
+        'border-top-color',
+        'var(--color-divider)',
+      )
+      for (const number of [1, 2]) {
+        const block = blockOf(page, number, lang)
+        const heading = block.getByRole('heading')
+        const head = heading.locator('xpath=..')
+        const buttons = block.locator('button')
+        const actions = buttons.first().locator('xpath=..')
+        // the head buttons are `--space-button-gap` apart and `--space-inline` between lines
+        await expect(actions).toHaveCSS('column-gap', `${space.button}px`)
+        await expect(actions).toHaveCSS('row-gap', `${space.inline}px`)
+        const boxes = []
+        for (const each of await buttons.all()) boxes.push(await rectOf(each))
+        const [first, second, third] = boxes
+        for (const [before, after] of [
+          [first, second],
+          [second, third],
+        ]) {
+          if (Math.abs(before.y - after.y) < 1)
+            near(after.x - right(before), space.button)
+          else near(after.y - bottom(before), space.inline)
+        }
+        // the head wraps under the heading when it does not fit, at 360
+        const headingBox = await rectOf(heading)
+        const actionsBox = await rectOf(actions)
+        if (run.width === 360)
+          expect(actionsBox.y).toBeGreaterThanOrEqual(bottom(headingBox) - 1)
+        else expect(actionsBox.y).toBeLessThan(bottom(headingBox))
+        // the head, the text area and the three fields are `--space-group` apart
+        const headBox = await rectOf(head)
+        const areaBox = await rectOf(questionText(page, number, lang))
+        near(areaBox.y - bottom(headBox), space.group)
+        const fieldsBox = await rectOf(
+          fieldOf(page, number, 'answer', lang).locator(
+            'xpath=ancestor::div[contains(@class, "fields")][1]',
+          ),
+        )
+        near(fieldsBox.y - bottom(areaBox), space.group)
+        // the questions are told apart by a divider on top and `--space-section` of padding
+        const item = block.locator('xpath=..')
+        if (number === 1) {
+          await expect(item).toHaveCSS('border-top-width', '0px')
+          await expect(item).toHaveCSS('padding-top', '0px')
+        } else {
+          await expect(item).toHaveCSS('border-top-width', `${space.border}px`)
+          await expect(item).toHaveCSS('border-top-style', 'solid')
+          await expect(item).toHaveCSS('border-top-color', dividerColor)
+          await expect(item).toHaveCSS('padding-top', `${space.section}px`)
+        }
+      }
+      // the questions are `--space-section` apart
+      const one = await rectOf(blockOf(page, 1, lang).locator('xpath=..'))
+      const two = await rectOf(blockOf(page, 2, lang).locator('xpath=..'))
+      near(two.y - bottom(one), space.section)
+      // "Add question" and its counter are `--space-group` apart
+      const add = await rectOf(addQuestion(page, lang))
+      const counter = await rectOf(
+        pane(page, lang).getByText(
+          lang === 'ru' ? /^Вопросов: / : /^Questions: /,
+        ),
+      )
+      near(counter.x - right(add), space.group)
+    }
+
     // when the editor is shown, then the layout is the one of the width of the container
     const side = run.side
     await expectLayout(side)
+    await expectSpacing()
     test.info().annotations.push({
       type: 'fields width',
       description: `${run.name}: ${measured.join(' and ')} CSS px, ${side}`,
