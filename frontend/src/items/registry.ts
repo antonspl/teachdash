@@ -7,6 +7,7 @@ import { matchingEntry } from './matching/entry'
 import { numericEntry } from './numeric/entry'
 import { testEntry } from './test/entry'
 import { theoryEntry } from './theory/entry'
+import { trueFalseEntry } from './true-false/entry'
 
 // The item type registry and the contract every item editor plugs into (web-content-items
 // R7, design.md decision 1). The picker lists the registered types; a row and the editor
@@ -109,6 +110,7 @@ export const ITEM_TYPES: readonly AnyItemTypeEntry[] = [
   testEntry,
   numericEntry,
   freeTextEntry,
+  trueFalseEntry,
 ]
 
 // The registry the picker, the rows and the editor pane read; a component test gives a stub.

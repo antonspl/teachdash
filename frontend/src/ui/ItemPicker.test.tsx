@@ -146,7 +146,7 @@ test('[web-content-items/R2-S1] The closed picker is the quiet "Add item" with a
   ).toBeNull()
 })
 
-test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent right of the button, top aligned, with seven entries, Theory having focus', () => {
+test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent right of the button, top aligned, with eight entries, Theory having focus', () => {
   setWide(true)
   render(<Harness />)
   open()
@@ -160,7 +160,7 @@ test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent 
   expect(floating.style.top).toBe('200px')
   expect(floating.dataset.side).toBe('below')
   const buttons = within(list).getAllByRole('button')
-  expect(buttons).toHaveLength(7)
+  expect(buttons).toHaveLength(8)
   expect(buttons[0].textContent).toContain(en.items.types.theory.full)
   expect(buttons[0].textContent).toContain(en.items.types.theory.description)
   expect(buttons[0].querySelector('svg')).not.toBeNull()
@@ -173,15 +173,18 @@ test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent 
   expect(buttons[3].textContent).toContain(en.items.types.test.full)
   expect(buttons[3].textContent).toContain(en.items.types.test.description)
   expect(buttons[3].querySelector('svg')).not.toBeNull()
-  expect(buttons[4].textContent).toContain(en.items.types.numeric.full)
-  expect(buttons[4].textContent).toContain(en.items.types.numeric.description)
+  expect(buttons[4].textContent).toContain(en.items.types.trueFalse.full)
+  expect(buttons[4].textContent).toContain(en.items.types.trueFalse.description)
   expect(buttons[4].querySelector('svg')).not.toBeNull()
-  expect(buttons[5].textContent).toContain(en.items.types.freeText.full)
-  expect(buttons[5].textContent).toContain(en.items.types.freeText.description)
+  expect(buttons[5].textContent).toContain(en.items.types.numeric.full)
+  expect(buttons[5].textContent).toContain(en.items.types.numeric.description)
   expect(buttons[5].querySelector('svg')).not.toBeNull()
-  expect(buttons[6].textContent).toContain(en.items.types.matching.full)
-  expect(buttons[6].textContent).toContain(en.items.types.matching.description)
+  expect(buttons[6].textContent).toContain(en.items.types.freeText.full)
+  expect(buttons[6].textContent).toContain(en.items.types.freeText.description)
   expect(buttons[6].querySelector('svg')).not.toBeNull()
+  expect(buttons[7].textContent).toContain(en.items.types.matching.full)
+  expect(buttons[7].textContent).toContain(en.items.types.matching.description)
+  expect(buttons[7].querySelector('svg')).not.toBeNull()
   expect(document.activeElement).toBe(buttons[0])
   // the entries sit under their group labels, each in a nested list named by its label
   const nested = within(list).getAllByRole('list')
@@ -218,8 +221,13 @@ test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent 
   ).toBe(true)
   expect(
     within(list)
-      .getByRole('list', { name: en.items.groups.orderMatch })
+      .getByRole('list', { name: en.items.groups.questions })
       .contains(buttons[6]),
+  ).toBe(true)
+  expect(
+    within(list)
+      .getByRole('list', { name: en.items.groups.orderMatch })
+      .contains(buttons[7]),
   ).toBe(true)
 })
 
@@ -385,13 +393,14 @@ test('[web-content-items/R2-S20] The panel follows its button in the DOM, so Tab
   const controls = Array.from(document.querySelectorAll('button')).map(
     (button) => button.textContent,
   )
-  expect(controls.slice(0, 9)).toEqual([
+  expect(controls.slice(0, 10)).toEqual([
     'Row',
     en.items.add,
     expect.stringContaining(en.items.types.theory.full),
     expect.stringContaining(en.items.types.gapFill.full),
     expect.stringContaining(en.items.types.dropdown.full),
     expect.stringContaining(en.items.types.test.full),
+    expect.stringContaining(en.items.types.trueFalse.full),
     expect.stringContaining(en.items.types.numeric.full),
     expect.stringContaining(en.items.types.freeText.full),
     expect.stringContaining(en.items.types.matching.full),
@@ -523,13 +532,23 @@ test('The picker names and describes its types in Russian', async () => {
     }),
   )
   const list = screen.getByRole('list', { name: ru.items.picker.label })
-  const [theory, gapFill, dropdown, test, numeric, freeText, matching] =
-    within(list).getAllByRole('button')
+  const [
+    theory,
+    gapFill,
+    dropdown,
+    test,
+    trueFalse,
+    numeric,
+    freeText,
+    matching,
+  ] = within(list).getAllByRole('button')
   expect(theory.textContent).toContain(ru.items.types.theory.description)
   expect(gapFill.textContent).toContain(ru.items.types.gapFill.description)
   expect(dropdown.textContent).toContain(ru.items.types.dropdown.description)
   expect(test.textContent).toContain(ru.items.types.test.full)
   expect(test.textContent).toContain(ru.items.types.test.description)
+  expect(trueFalse.textContent).toContain(ru.items.types.trueFalse.full)
+  expect(trueFalse.textContent).toContain(ru.items.types.trueFalse.description)
   expect(numeric.textContent).toContain(ru.items.types.numeric.full)
   expect(numeric.textContent).toContain(ru.items.types.numeric.description)
   expect(freeText.textContent).toContain(ru.items.types.freeText.full)
@@ -555,6 +574,11 @@ test('The picker names and describes its types in Russian', async () => {
     within(list)
       .getByRole('list', { name: ru.items.groups.questions })
       .contains(test),
+  ).toBe(true)
+  expect(
+    within(list)
+      .getByRole('list', { name: ru.items.groups.questions })
+      .contains(trueFalse),
   ).toBe(true)
   expect(
     within(list)
@@ -731,6 +755,7 @@ test('[web-content-items/R7-S17] An entry whose code is in no catalogue group is
     'test',
     'numeric',
     'free-text',
+    'true-false',
   ])
 })
 
@@ -827,5 +852,6 @@ test('[web-content-items/R12-S9] A later type issue only adds its registry entry
     'test',
     'numeric',
     'free-text',
+    'true-false',
   ])
 })

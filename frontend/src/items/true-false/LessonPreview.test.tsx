@@ -6,15 +6,14 @@ import { onCaughtError } from '../../caughtError'
 import { setUiLanguage } from '../../i18n'
 import { setWide } from '../../test-viewport'
 import { ITEM_TYPES, ItemTypesContext } from '../registry'
-import { trueFalseEntry } from './entry'
 
 // The lesson preview page over the true-false entry (web-item-true-false R4-S3 and R4-S9): the
-// picks are local, nothing is sent and the radio groups never merge. The entry is registered
-// in a later step, so the page gets the application's registry plus it. The widths against the
+// picks are local, nothing is sent and the radio groups never merge. The page gets the
+// application's registry, which holds the entry. The widths against the
 // reading column are computed layout, which is in `e2e/itemTrueFalse.spec.ts`.
 
 const fetchMock = vi.fn()
-const registry = [...ITEM_TYPES, trueFalseEntry]
+const registry = ITEM_TYPES
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
