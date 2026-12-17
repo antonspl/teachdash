@@ -56,7 +56,7 @@ dependencies {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
-	maxParallelForks = 2
+	maxParallelForks = 3
 	jvmArgs("-javaagent:${mockitoAgent.asPath}")
 	// Colima: Ryuk cannot mount the host socket path; harmless elsewhere
 	if (System.getenv("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE") == null) {
