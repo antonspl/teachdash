@@ -452,10 +452,10 @@ const layoutItem = {
   ],
 }
 
-// The runs of R1-S3. `side` is the layout the cited widths give (three columns from 30rem of
-// the container); the two runs at 1720 stand at the edge of 30rem, so they assert whichever
-// side the measured width falls on. The edge run at 1740 is the narrowest width that has
-// three columns: the container of 1720 measured 479.5 px, half a pixel under 30rem.
+// The runs of R1-S3. `side` is the layout the measured container widths give (three columns
+// from 30rem of the container, 480 px): 336 at 360, 551 at 1280, 419.5 at 1600, 479.5 at 1720
+// (half a pixel under, stacked), 489.5 at 1740 (ten pixels over, three columns) and 579.5 at
+// 1920, all with the tree shown on the wide runs.
 const layoutRuns = [
   { name: 'at 1280', lang: 'en', width: 1280, desktop: true, side: 'three' },
   { name: 'at 360', lang: 'en', width: 360, desktop: false, side: 'stacked' },
@@ -488,28 +488,28 @@ const layoutRuns = [
     side: 'three',
   },
   {
-    name: 'at 1720 in the two-column editor',
+    name: 'at 1720 in the two-column editor, half a pixel under 30rem',
     lang: 'en',
     width: 1720,
     desktop: true,
-    side: 'measured',
+    side: 'stacked',
   },
   {
-    name: 'at 1720 in ru',
+    name: 'at 1720 in ru, half a pixel under 30rem',
     lang: 'ru',
     width: 1720,
     desktop: true,
-    side: 'measured',
+    side: 'stacked',
   },
   {
-    name: 'at 1740, the narrowest three-column state',
+    name: 'at 1740, the narrowest three-column state, ten pixels over 30rem',
     lang: 'en',
     width: 1740,
     desktop: true,
     side: 'three',
   },
   {
-    name: 'at 1740 in ru, the narrowest three-column state',
+    name: 'at 1740 in ru, the narrowest three-column state, ten pixels over 30rem',
     lang: 'ru',
     width: 1740,
     desktop: true,
@@ -775,9 +775,7 @@ for (const run of layoutRuns) {
     }
 
     // when the editor is shown, then the layout is the one of the width of the container
-    const first = (await read())[0].container.width
-    const side: 'three' | 'stacked' =
-      run.side === 'measured' ? (first >= edge ? 'three' : 'stacked') : run.side
+    const side = run.side
     await expectLayout(side)
     test.info().annotations.push({
       type: 'fields width',
