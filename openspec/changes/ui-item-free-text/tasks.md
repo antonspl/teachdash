@@ -49,5 +49,5 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 
 - Run the code review gate as 7.3 says, and the full 3-project `test-runner` run after the last slice.
 - List in the PR block "Decisions to check" the stale design-source lines of design.md (`product-brief.md` 43, `design-code.md` 295, 361, 372, 432 and 436, and `checklist.md#Forms`) with their proposed wording, the Russian-draft note and D3, D4, D6, D8 and D11; nothing under `.agents/design/` is edited; the engineer decides, and the reason to list them is the same-PR rule of `.agents/design/index.md`.
-- Archive the change in the same PR after code approval; sync the deltas (ADDED `web-item-free-text` R1, R2, R3, R4; MODIFIED `web-content-items` R2, R7, R12, R13) and verify scenario coverage.
+- Archive the change in the same PR after code approval; sync the deltas (ADDED `web-item-free-text` R1, R2, R3, R4; MODIFIED `web-content-items` R2, R7, R12, R13; MODIFIED `web-item-numeric` R4) and verify scenario coverage.
 - Mark the PR ready for the final code owner review.
