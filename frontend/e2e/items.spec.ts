@@ -2548,8 +2548,7 @@ test('[web-content-items/R2-S1] "Add item" shows once a part\'s items have loade
 test('[web-content-items/R2-S2] At 1280 the popover opens right of the button, top aligned, with the overlay shadow and focus on its entry with the inset ring', async ({
   page,
 }) => {
-  // high enough for the seven-entry panel to fit below the button (about 535 px on macOS,
-  // about 590 px on Linux fonts)
+  // high enough for the eight-entry panel to fit below the button
   await page.setViewportSize({ width: 1280, height: 1000 })
   await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
   const add = addOf(page)
@@ -2566,16 +2565,20 @@ test('[web-content-items/R2-S2] At 1280 the popover opens right of the button, t
   )
   expect(shadow).not.toBe('none')
   const entries = pickerEntry(page)
-  await expect(pickerEntries(page)).toHaveCount(7)
+  await expect(pickerEntries(page)).toHaveCount(8)
   await expect(pickerEntries(page).nth(1)).toContainText('Gap fill')
   await expect(pickerEntries(page).nth(2)).toContainText('List choice')
   await expect(pickerEntries(page).nth(3)).toContainText('Multiple choice')
-  await expect(pickerEntries(page).nth(4)).toContainText('Number answer')
-  await expect(pickerEntries(page).nth(5)).toContainText('Written answer')
-  await expect(pickerEntries(page).nth(6)).toContainText('Matching')
+  await expect(pickerEntries(page).nth(4)).toContainText('True or false')
+  await expect(pickerEntries(page).nth(5)).toContainText('Number answer')
+  await expect(pickerEntries(page).nth(6)).toContainText('Written answer')
+  await expect(pickerEntries(page).nth(7)).toContainText('Matching')
   await expect(
     pickerList(page).getByRole('list', { name: 'Questions' }),
   ).toContainText('Multiple choice')
+  await expect(
+    pickerList(page).getByRole('list', { name: 'Questions' }),
+  ).toContainText('True or false')
   await expect(
     pickerList(page).getByRole('list', { name: 'Questions' }),
   ).toContainText('Number answer')
@@ -2600,7 +2603,7 @@ test('[web-content-items/R2-S2] At 1280 the popover opens right of the button, t
 test('[web-content-items/R2-S3] The popover flips up near the bottom edge: its bottom edge is level with the button and it stays inside the viewport', async ({
   page,
 }) => {
-  // the panel (seven entries: 535 px measured on macOS, about 590 px on Linux fonts) must fit the viewport
+  // the panel (eight entries: 584 px measured on macOS) must fit the viewport
   // with its inset, or it would scroll inside and not sit level with the button
   const viewportHeight = 700
   await page.setViewportSize({ width: 1280, height: viewportHeight })
@@ -2661,8 +2664,8 @@ test('[web-content-items/R2-S9] Tab out of the popover closes it and focus goes 
   await addOf(page).click()
   await expect(pickerEntry(page)).toBeFocused()
   // the first Tab moves to "Gap fill", the second to "List choice", the third to "Multiple choice",
-  // the fourth to "Number answer", the fifth to "Written answer" and the sixth to "Matching" with the
-  // panel open, the seventh leaves it
+  // the fourth to "True or false", the fifth to "Number answer", the sixth to "Written answer" and
+  // the seventh to "Matching" with the panel open, the eighth leaves it
   await page.keyboard.press(key)
   await expect(pickerEntries(page).nth(1)).toBeFocused()
   await page.keyboard.press(key)
@@ -2675,6 +2678,8 @@ test('[web-content-items/R2-S9] Tab out of the popover closes it and focus goes 
   await expect(pickerEntries(page).nth(5)).toBeFocused()
   await page.keyboard.press(key)
   await expect(pickerEntries(page).nth(6)).toBeFocused()
+  await page.keyboard.press(key)
+  await expect(pickerEntries(page).nth(7)).toBeFocused()
   await page.keyboard.press(key)
   await expect(pickerList(page)).toHaveCount(0)
   // the next control after the panel: the empty part's "Delete", never <body>
@@ -2758,7 +2763,7 @@ test('[web-content-items/R2-S20] Keyboard: Tab to "Add item", Enter opens with f
   await page.keyboard.press('Enter')
   await expect(pickerEntry(page)).toBeFocused()
   // the panel follows the button in the DOM: the next Tabs move to "Gap fill", "List choice",
-  // "Multiple choice", "Number answer", "Written answer" and "Matching", the one after it, from the last entry, leaves the panel
+  // "Multiple choice", "True or false", "Number answer", "Written answer" and "Matching", the one after it, from the last entry, leaves the panel
   await page.keyboard.press(key)
   await expect(pickerEntries(page).nth(1)).toBeFocused()
   await expect(pickerList(page)).toHaveCount(1)
@@ -2776,6 +2781,9 @@ test('[web-content-items/R2-S20] Keyboard: Tab to "Add item", Enter opens with f
   await expect(pickerList(page)).toHaveCount(1)
   await page.keyboard.press(key)
   await expect(pickerEntries(page).nth(6)).toBeFocused()
+  await expect(pickerList(page)).toHaveCount(1)
+  await page.keyboard.press(key)
+  await expect(pickerEntries(page).nth(7)).toBeFocused()
   await expect(pickerList(page)).toHaveCount(1)
   await page.keyboard.press(key)
   await expect(pickerList(page)).toHaveCount(0)
@@ -2798,7 +2806,7 @@ test('[web-content-items/R2-S22] The popover follows its button while the page s
   await expect(pickerList(page)).toBeVisible()
   const before = await box(pickerPanel(page))
   // the button sits at the end of a long list, so the page scrolls up by 40 (the panel is
-  // taller with seven entries and needs the room below it)
+  // taller with eight entries and needs the room below it)
   await page.evaluate(() => window.scrollBy(0, -40))
   await expect(pickerList(page)).toBeVisible()
   await expect
@@ -2913,12 +2921,13 @@ test('[web-content-items/R2-S13] Picking Theory sends the placeholder and the pr
   await expect(entry).toContainText(en.items.adding)
   await expect(entry).toHaveAttribute('aria-busy', 'true')
   await expect(entry).toBeDisabled()
-  // every entry is disabled, "Gap fill", "Multiple choice", "Number answer", "Written answer" and "Matching" too
+  // every entry is disabled, "Gap fill", "Multiple choice", "True or false", "Number answer", "Written answer" and "Matching" too
   await expect(pickerEntries(page).nth(1)).toBeDisabled()
   await expect(pickerEntries(page).nth(3)).toBeDisabled()
   await expect(pickerEntries(page).nth(4)).toBeDisabled()
   await expect(pickerEntries(page).nth(5)).toBeDisabled()
   await expect(pickerEntries(page).nth(6)).toBeDisabled()
+  await expect(pickerEntries(page).nth(7)).toBeDisabled()
   await expect(pickerList(page)).toBeVisible()
   await expect(addOf(page)).toHaveAttribute('aria-expanded', 'true')
   expect((await box(entry)).width).toBeCloseTo(before.width, 0)
@@ -3135,8 +3144,9 @@ test('[web-content-items/R2-S23] While a create runs Escape, a press on blank sp
 test('[web-content-items/R2-S23] A locked panel whose button scrolled out stays open, and a failure brings it back into view with focus on the pressed entry', async ({
   page,
 }) => {
-  // the panel with its banner must fit the viewport (about 590 px plus the banner on Linux)
-  await page.setViewportSize({ width: 1280, height: 800 })
+  // the panel with its banner must fit the viewport (eight entries: 584 px, 662 px with the
+  // banner, which left no room at 800, measured on macOS; more on Linux fonts)
+  await page.setViewportSize({ width: 1280, height: 900 })
   await openLesson(page, manyItems(30))
   const held = gate()
   await mockCreate(page, async (route) => {

@@ -1441,17 +1441,18 @@ for (const run of rowRuns) {
       .filter({ hasText: text.groups.questions })
     await expect(group).toHaveCount(1)
     const entries = group.getByRole('button')
-    await expect(entries).toHaveCount(3)
+    await expect(entries).toHaveCount(4)
     await expect(entries.nth(0)).toContainText(text.types.test.full)
-    await expect(entries.nth(1)).toContainText(text.types.numeric.full)
-    await expect(entries.nth(2)).toContainText(text.types.freeText.full)
-    await expect(entries.nth(2)).toContainText(text.types.freeText.description)
+    await expect(entries.nth(1)).toContainText(text.types.trueFalse.full)
+    await expect(entries.nth(2)).toContainText(text.types.numeric.full)
+    await expect(entries.nth(3)).toContainText(text.types.freeText.full)
+    await expect(entries.nth(3)).toContainText(text.types.freeText.description)
     await expect(
-      entries.nth(2).getByText(text.types.freeText.full, { exact: true }),
+      entries.nth(3).getByText(text.types.freeText.full, { exact: true }),
     ).toHaveCSS('font-weight', '600')
     await expect(
       entries
-        .nth(2)
+        .nth(3)
         .getByText(text.types.freeText.description, { exact: true }),
     ).toHaveCSS(
       'color',
