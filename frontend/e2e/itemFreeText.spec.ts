@@ -7,9 +7,10 @@ import {
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
+import { chooseLanguage, createTeacherAndLoginInUi, tabKey } from './accounts'
 import { post } from './itemSetup'
 import { settle } from './layout'
+import { lessonUrl, seedStudent } from './studentSetup'
 
 // The Written answer item type (web-item-free-text) against the real backend: the pick that
 // creates the item at once, the layout of the two limit fields either side of 30rem of their
@@ -750,3 +751,980 @@ for (const run of layoutRuns) {
     }
   })
 }
+
+// ---- The View in the preview box (R3-S3, R3-S4, R3-S6, R3-S8) ----
+
+const viewArea = (page: Page, lang: Lang = 'en') =>
+  pane(page, lang).getByRole('textbox', {
+    name: copy(lang).items.freeText.view.answerLabel,
+    exact: true,
+  })
+
+// The counter line under the View's text area: the one description of the text area, the muted
+// limits line or the error line.
+const counterOf = (area: Locator) =>
+  area.locator('xpath=following-sibling::*[1]')
+const promptOf = (area: Locator) =>
+  area.locator('xpath=../..').locator(':scope > *').first()
+
+const lengthOf = (area: Locator) =>
+  area.evaluate((el) => (el as HTMLTextAreaElement).value.length)
+
+const grouped = (n: number, lang: Lang = 'en') =>
+  n.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US')
+
+// The counter text of the maximum form "n of M" or the error form.
+const ofText = (n: number, max: number, lang: Lang = 'en') =>
+  fill(copy(lang).items.freeText.counter.max, {
+    n: grouped(n, lang),
+    max: grouped(max, lang),
+  })
+const bothText = (n: number, max: number, min: number) =>
+  fill(en.items.freeText.counter.both, {
+    n: grouped(n),
+    max: grouped(max),
+    min: grouped(min),
+  })
+const overText = (n: number, max: number, lang: Lang = 'en') =>
+  fill(copy(lang).items.freeText.counter.over, {
+    n: grouped(n, lang),
+    max: grouped(max, lang),
+    over: grouped(n - max, lang),
+  })
+
+// A seeded Written answer item opened in the editor.
+async function openItem(
+  page: Page,
+  lesson: Awaited<ReturnType<typeof setup>>,
+  payload: Record<string, unknown>,
+  lang: Lang = 'en',
+) {
+  const item = await post(page, lesson.itemsPath, {
+    type: 'free-text',
+    payload,
+  })
+  await lesson.open(`?item=${item.id}`)
+  await expect(viewArea(page, lang)).toBeVisible()
+  await settle(page)
+  return item
+}
+
+// ---- R3-S3: the counter counts UTF-16 units ----
+
+test('[web-item-free-text/R3-S3] The counter counts UTF-16 units like the backend: emoji, combining letters and a pasted line break', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'a desktop-chromium test')
+  // given the View with a maximum of 500
+  const lesson = await setup(page, playwright, baseURL)
+  await openItem(page, lesson, {
+    prompt: 'Describe your room.',
+    maxLength: 500,
+  })
+  const area = viewArea(page)
+  await expect(area).toHaveValue('')
+  const sent = recordRequests(page)
+
+  // when the teacher types in turn the emoji, the family emoji, "e" and U+0301, U+00E9, a line
+  // break and two spaces
+  const family = '\u{1F468}‍\u{1F469}‍\u{1F467}‍\u{1F466}'
+  const steps: [string, number, () => Promise<void>][] = [
+    ['\u{1F600}', 2, () => page.keyboard.insertText('\u{1F600}')],
+    [family, 11, () => page.keyboard.insertText(family)],
+    ['é', 2, () => page.keyboard.insertText('é')],
+    ['é', 1, () => page.keyboard.insertText('é')],
+    ['\n', 1, () => page.keyboard.press('Enter')],
+    ['  ', 2, () => page.keyboard.insertText('  ')],
+  ]
+  await area.focus()
+  let typed = ''
+  for (const [text, units, type] of steps) {
+    const before = await lengthOf(area)
+    await type()
+    typed += text
+    // then each moves the counter by exactly the number of UTF-16 units, as `value.length`
+    // reads it, and the counter is updated on that input
+    const after = await lengthOf(area)
+    expect(after - before, JSON.stringify(text)).toBe(units)
+    expect(text.length).toBe(units)
+    await expect(area).toHaveValue(typed)
+    await expect(counterOf(area)).toHaveText(ofText(after, 500))
+  }
+  // and nothing is trimmed: the trailing line break and spaces all count
+  expect(await lengthOf(area)).toBe(19)
+  await expect(counterOf(area)).toHaveText(ofText(19, 500))
+
+  // when the field is cleared and "a", a carriage return, a line feed and "b" are pasted
+  await area.fill('')
+  await expect(counterOf(area)).toHaveText(ofText(0, 500))
+  await area.focus()
+  await page.keyboard.insertText('a\r\nb')
+
+  // then the pasted text with its line break counts 3, as the textarea reads it
+  expect(await area.evaluate((el) => (el as HTMLTextAreaElement).value)).toBe(
+    'a\nb',
+  )
+  expect(await lengthOf(area)).toBe(3)
+  await expect(counterOf(area)).toHaveText(ofText(3, 500))
+  // no request was sent
+  await settle(page)
+  expect(sent.map((request) => request.url())).toEqual([])
+})
+
+// ---- R3-S4: the error look of the counter ----
+
+// What the browser draws for the View's text area and its one counter line now.
+function lookOf(area: Locator) {
+  return area.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const ids = (el.getAttribute('aria-describedby') ?? '').split(' ')
+    const lines = ids
+      .map((id) => document.getElementById(id))
+      .filter((node): node is HTMLElement => node !== null)
+      .map((node) => ({
+        text: (node.textContent ?? '').trim(),
+        role: node.getAttribute('role'),
+        icons: node.querySelectorAll('svg').length,
+        color: getComputedStyle(node).color,
+        tabular: getComputedStyle(node).fontVariantNumeric,
+      }))
+    return {
+      invalid: el.getAttribute('aria-invalid'),
+      maxlength: el.getAttribute('maxlength'),
+      length: (el as HTMLTextAreaElement).value.length,
+      borderWidth: style.borderTopWidth,
+      borderColor: style.borderTopColor,
+      // where the text starts, inside the border and the padding
+      startX: parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+      startY: parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+      lines,
+    }
+  })
+}
+
+async function expectCounter(
+  page: Page,
+  area: Locator,
+  text: string,
+  over: boolean,
+  muted?: { startX: number; startY: number },
+) {
+  const [danger, normal, strong, width, mutedText] = await Promise.all([
+    resolved(page, 'color', 'var(--color-danger-text)'),
+    resolved(page, 'color', 'var(--color-control-border)'),
+    px(page, '--border-width-strong'),
+    px(page, '--border-width'),
+    resolved(page, 'color', 'var(--color-text-muted)'),
+  ])
+  await expect(counterOf(area)).toHaveText(text)
+  // the border colour eases (`--duration-fast`): wait for its end
+  await expect(area).toHaveCSS('border-top-color', over ? danger : normal)
+  const look = await lookOf(area)
+  // the counter is the one description of the text area, with no role and no live region
+  expect(look.lines.map((line) => line.text)).toEqual([text])
+  expect(look.lines[0].role).toBeNull()
+  expect(look.maxlength).toBeNull()
+  if (over) {
+    expect(look.invalid).toBe('true')
+    expect(look.lines[0].icons).toBe(1)
+    expect(look.lines[0].color).toBe(danger)
+    expect(look.borderWidth).toBe(`${strong}px`)
+    expect(look.borderColor).toBe(danger)
+    // the strong border takes its width out of the padding: the text does not move
+    if (muted) {
+      near(look.startX, muted.startX, 0.5)
+      near(look.startY, muted.startY, 0.5)
+    }
+  } else {
+    expect(look.invalid).toBeNull()
+    expect(look.lines[0].icons).toBe(0)
+    expect(look.lines[0].color).toBe(mutedText)
+    expect(look.borderWidth).toBe(`${width}px`)
+    expect(look.borderColor).toBe(normal)
+  }
+  return look
+}
+
+test('[web-item-free-text/R3-S4] The counter is muted up to the maximum and takes the error look over it, and nothing is cut', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'a desktop-chromium test')
+  // given the View with a minimum of 5 and a maximum of 10
+  const lesson = await setup(page, playwright, baseURL)
+  await openItem(page, lesson, {
+    prompt: 'Describe your room.',
+    minLength: 5,
+    maxLength: 10,
+  })
+  const area = viewArea(page)
+  const sent = recordRequests(page)
+  const letters = (n: number) => 'a'.repeat(n)
+  const start = async () => {
+    const { startX, startY } = await lookOf(area)
+    return { startX, startY }
+  }
+
+  // when 3, 5 and 10 characters are typed
+  // then the counter is the same muted line, the text area has its normal border and no mark
+  let muted: { startX: number; startY: number } | undefined
+  for (const n of [3, 5, 10]) {
+    await area.fill(letters(n))
+    await expectCounter(page, area, bothText(n, 10, 5), false)
+    muted ??= await start()
+  }
+
+  // when the eleventh is typed and then text so that 20 stand in the field
+  // then the line is the field error with the alert icon, the minimum dropped, and nothing is cut
+  await area.fill(letters(11))
+  await expectCounter(page, area, overText(11, 10), true, muted)
+  await area.fill(letters(20))
+  const over = await expectCounter(page, area, overText(20, 10), true, muted)
+  expect(over.length).toBe(20)
+  await expect(area).toHaveValue(letters(20))
+
+  // when it is deleted down to 10
+  await area.fill(letters(10))
+  // then the muted counter returns and the mark is gone
+  await expectCounter(page, area, bothText(10, 10, 5), false)
+  expect(await area.getAttribute('aria-invalid')).toBeNull()
+
+  // and no request was sent
+  await settle(page)
+  expect(sent.map((request) => request.url())).toEqual([])
+})
+
+test('[web-item-free-text/R3-S4] With no maximum the counter caps at 10,000, and a minimum above the maximum is ignored', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'a desktop-chromium test')
+  // given the View with no limit
+  const lesson = await setup(page, playwright, baseURL)
+  await openItem(page, lesson, { prompt: 'Describe your room.' })
+  const area = viewArea(page)
+  const sent = recordRequests(page)
+  const letters = (n: number) => 'a'.repeat(n)
+  const none = (n: number) =>
+    fill(en.items.freeText.counter.none_other, { count: grouped(n) })
+
+  // when 10,000 characters are pasted and then one more
+  await area.fill(letters(10_000))
+  // then the counter shows no cap, muted, up to 10,000 with the count and the noun joined by
+  // U+00A0, and over it the error look takes "10,001 of 10,000, 1 too many"
+  const upTo = await expectCounter(page, area, none(10_000), false)
+  expect(upTo.lines[0].text).toContain(' ')
+  const muted = { startX: upTo.startX, startY: upTo.startY }
+  await area.fill(letters(10_001))
+  await expectCounter(page, area, overText(10_001, 10_000), true, muted)
+
+  // when only a minimum of 5 is typed in the editor, the same
+  await limit(page, 'min').fill('5')
+  await area.fill(letters(10_000))
+  await expectCounter(
+    page,
+    area,
+    fill(en.items.freeText.counter.min_other, {
+      count: grouped(10_000),
+      min: '5',
+    }),
+    false,
+  )
+  await area.fill(letters(10_001))
+  await expectCounter(page, area, overText(10_001, 10_000), true, muted)
+
+  // when the editor holds a minimum of 500 and a maximum of 50 and 30 characters are typed,
+  // then 100, then 50
+  await limit(page, 'min').fill('500')
+  await limit(page, 'max').fill('50')
+  await area.fill(letters(30))
+  // then the View ignores the minimum: "30 of 50" is muted, "100 of 50, 50 too many" is the
+  // error line, and at 50 the muted line "50 of 50" is back
+  await expectCounter(page, area, ofText(30, 50), false)
+  await area.fill(letters(100))
+  await expectCounter(page, area, overText(100, 50), true, muted)
+  await area.fill(letters(50))
+  await expectCounter(page, area, ofText(50, 50), false)
+
+  // and no request was sent
+  await settle(page)
+  expect(sent.map((request) => request.url())).toEqual([])
+})
+
+// ---- R3-S6: the text area's width, rows, look, gaps and rings ----
+
+// The runs of R3-S6: the width of the preview box's content measured in this change.
+const viewRuns = [
+  { name: 'at 1280', lang: 'en', viewport: 1280, desktop: true, width: 527 },
+  { name: 'at 1440', lang: 'en', viewport: 1440, desktop: true, width: 616 },
+  {
+    name: 'at 1600 in the two-column editor',
+    lang: 'en',
+    viewport: 1600,
+    desktop: true,
+    width: 395.5,
+  },
+  {
+    name: 'at 1920 in the two-column editor',
+    lang: 'en',
+    viewport: 1920,
+    desktop: true,
+    width: 555.5,
+  },
+  { name: 'at 360', lang: 'en', viewport: 360, desktop: false, width: 312 },
+  {
+    name: 'at 360 in ru',
+    lang: 'ru',
+    viewport: 360,
+    desktop: false,
+    width: 312,
+  },
+] as const
+
+// Words of 400 and of 600 characters in all (the last has no trailing space).
+const words = (n: number) => 'word '.repeat(Math.ceil(n / 5)).slice(0, n)
+
+// The text area, the prompt above it and the counter line under it, as the browser draws them.
+function readView(area: Locator) {
+  return area.evaluate((el) => {
+    const rect = (node: Element) => {
+      const r = node.getBoundingClientRect()
+      return { x: r.x, y: r.y, width: r.width, height: r.height }
+    }
+    const style = getComputedStyle(el)
+    const field = el.parentElement!
+    const counter = el.nextElementSibling!
+    const counterStyle = getComputedStyle(counter)
+    return {
+      area: rect(el),
+      field: rect(field),
+      view: rect(field.parentElement!),
+      prompt: rect(field.parentElement!.firstElementChild!),
+      counter: rect(counter),
+      counterScroll: counter.scrollWidth - counter.clientWidth,
+      rows: el.getAttribute('rows'),
+      fontSize: style.fontSize,
+      borderWidth: style.borderTopWidth,
+      borderColor: style.borderTopColor,
+      radius: style.borderTopLeftRadius,
+      background: style.backgroundColor,
+      counterFont: counterStyle.fontSize,
+      counterLine: parseFloat(counterStyle.lineHeight),
+      counterColor: counterStyle.color,
+      counterTabular: counterStyle.fontVariantNumeric,
+      counterIcons: counter.querySelectorAll('svg').length,
+      counterText: (counter.textContent ?? '').trim(),
+    }
+  })
+}
+
+for (const run of viewRuns) {
+  test(`[web-item-free-text/R3-S6] The text area is full width and six rows high, the counter sits under it and the rings never touch it ${run.name}`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    test.skip(
+      run.desktop === phone,
+      run.desktop ? 'a desktop run' : 'a phone run',
+    )
+    const lang: Lang = run.lang
+    // given the View of R3-S1 with 400 characters typed, within the limit
+    const lesson = await setup(page, playwright, baseURL, lang, run.viewport)
+    await openItem(
+      page,
+      lesson,
+      lang === 'ru'
+        ? { prompt: 'Опишите свой день.', minLength: 50, maxLength: 500 }
+        : {
+            prompt: '## Write\n\nDescribe **your day**:\n\n- when\n- where',
+            minLength: 50,
+            maxLength: 500,
+          },
+      lang,
+    )
+    const area = viewArea(page, lang)
+    await area.fill(words(400))
+    await settle(page)
+    const [space, small, base, border, radius, muted] = await Promise.all([
+      px(page, '--space-group'),
+      px(page, '--text-small'),
+      px(page, '--text-base'),
+      px(page, '--border-width'),
+      px(page, '--radius'),
+      resolved(page, 'color', 'var(--color-text-muted)'),
+    ])
+    const adjacent = await px(page, '--space-adjacent')
+    const controlBorder = await resolved(
+      page,
+      'color',
+      'var(--color-control-border)',
+    )
+    const surface = await resolved(page, 'color', 'var(--color-surface)')
+    const countText = fill(copy(lang).items.freeText.counter.both, {
+      n: '400',
+      max: '500',
+      min: '50',
+    })
+
+    // then the text area is as wide as the box's content, six rows, 16 px, with the look of a
+    // field
+    const view = await readView(area)
+    test.info().annotations.push({
+      type: 'view width',
+      description: `${run.name}: ${view.area.width} CSS px`,
+    })
+    near(view.area.width, run.width)
+    near(view.area.width, view.view.width)
+    near(view.area.x, view.view.x)
+    expect(view.rows).toBe('6')
+    expect(view.fontSize).toBe(`${base}px`)
+    expect(base).toBe(16)
+    expect(view.borderWidth).toBe(`${border}px`)
+    expect(view.borderColor).toBe(controlBorder)
+    expect(view.radius).toBe(`${radius}px`)
+    expect(view.background).toBe(surface)
+    // and under a pointer its border is the muted text colour (a device with a hover)
+    if (run.desktop) {
+      await area.hover()
+      await expect(area).toHaveCSS('border-top-color', muted)
+      await page.mouse.move(0, 0)
+      await expect(area).toHaveCSS('border-top-color', controlBorder)
+    }
+
+    // and the prompt and the text area are `--space-group` apart, the counter is
+    // `--space-adjacent` under the text area with its start edge level with it, small, muted and
+    // in tabular figures, and it is not cut
+    expect(view.counterText).toBe(countText)
+    near(view.area.y - bottom(view.prompt), space)
+    near(view.counter.y - bottom(view.area), adjacent)
+    near(view.counter.x, view.area.x)
+    expect(view.counterFont).toBe(`${small}px`)
+    expect(view.counterColor).toBe(muted)
+    expect(view.counterTabular).toContain('tabular-nums')
+    expect(view.counterScroll).toBeLessThanOrEqual(0)
+    expect(right(view.counter)).toBeLessThanOrEqual(right(view.area) + 1)
+
+    // and the keyboard focus ring is complete, touches neither the prompt nor the counter and
+    // ends at the counter's box
+    const controls = [promptOf(area), counterOf(area)]
+    const ringed = async () => {
+      const { ring, others } = await ringOf(area, controls)
+      expect(ring.style).not.toBe('none')
+      expect(ring.x).toBeGreaterThanOrEqual(0)
+      expect(right(ring)).toBeLessThanOrEqual(page.viewportSize()!.width)
+      const [prompt, counter] = others
+      expect(touches(ring, prompt), 'the ring touches the prompt').toBe(false)
+      expect(touches(ring, counter), 'the ring covers the counter').toBe(false)
+      expect(bottom(ring)).toBeLessThanOrEqual(counter.y + 0.5)
+      near(bottom(ring), counter.y, adjacent)
+    }
+    await ringed()
+
+    // when 200 more characters are typed, 600 in all, over the maximum of 500
+    await area.fill(words(600))
+    await settle(page)
+    const over = await readView(area)
+    const danger = await resolved(page, 'color', 'var(--color-danger-text)')
+
+    // then the counter line is the error line with the alert icon and the danger text, in one
+    // line, `--space-adjacent` under the text area, and the ring still ends at its box
+    expect(over.counterText).toBe(overText(600, 500, lang))
+    expect(over.counterIcons).toBe(1)
+    expect(over.counterColor).toBe(danger)
+    near(over.counter.y - bottom(over.area), adjacent)
+    near(over.counter.x, over.area.x)
+    expect(over.counter.height).toBeLessThanOrEqual(over.counterLine + 1)
+    expect(over.counterScroll).toBeLessThanOrEqual(0)
+    near(over.area.width, view.area.width)
+    await ringed()
+    if (!run.desktop) await noSideScroll(page)
+  })
+}
+
+test('[web-item-free-text/R3-S6] A 20,000-character prompt scrolls the page and not the box, and a text area focused by Tab is not under the footer or the tab bar', async ({
+  page,
+  playwright,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(!phone, 'a phone run')
+  // given a prompt of 20,000 characters at 360 CSS px
+  const lesson = await setup(page, playwright, baseURL)
+  await openItem(page, lesson, {
+    prompt: words(20_000),
+    minLength: 50,
+    maxLength: 500,
+  })
+  const area = viewArea(page)
+  const box = previewOf(page)
+  await settle(page)
+
+  // when the last control of the editor is focused and Tab is pressed
+  await saveButton(page).focus()
+  await expect(saveButton(page)).toBeFocused()
+  await page.keyboard.press(tabKey(browserName))
+
+  // then the text area is focused and not hidden by the sticky footer or the tab bar
+  await expect(area).toBeFocused()
+  await expectClear(page, area)
+  // and the page scrolls, not the box, and has no horizontal scroll
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  const scroll = await box.evaluate((el) => ({
+    overflowY: getComputedStyle(el).overflowY,
+    overflowX: getComputedStyle(el).overflowX,
+    over: el.scrollHeight - el.clientHeight,
+  }))
+  expect(['visible', 'clip']).toContain(scroll.overflowY)
+  expect(scroll.over).toBeLessThanOrEqual(0)
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
+    ),
+  ).toBeGreaterThan(1000)
+  await noSideScroll(page)
+})
+
+// ---- R3-S8: the native keys ----
+
+for (const run of [
+  { name: 'at 1280', lang: 'en', viewport: 1280, desktop: true },
+  { name: 'at 1280 in ru', lang: 'ru', viewport: 1280, desktop: true },
+  { name: 'at 360', lang: 'en', viewport: 360, desktop: false },
+  { name: 'at 360 in ru', lang: 'ru', viewport: 360, desktop: false },
+] as const) {
+  test(`[web-item-free-text/R3-S8] The text area is a native one: Tab, Enter, paste and Escape behave as the browser's ${run.name}`, async ({
+    page,
+    playwright,
+    baseURL,
+    browserName,
+  }) => {
+    test.skip(
+      run.desktop === phone,
+      run.desktop ? 'a desktop run' : 'a phone run',
+    )
+    const lang: Lang = run.lang
+    // given the View in the editor
+    const lesson = await setup(page, playwright, baseURL, lang, run.viewport)
+    await openItem(
+      page,
+      lesson,
+      {
+        prompt: lang === 'ru' ? 'Опишите свой день.' : 'Describe your day.',
+        minLength: 50,
+        maxLength: 500,
+      },
+      lang,
+    )
+    const area = viewArea(page, lang)
+    const box = previewOf(page, lang)
+    const url = page.url()
+    const sent = recordRequests(page)
+    const tab = tabKey(browserName)
+
+    // when the teacher tabs from the editor's last control to the View
+    await saveButton(page, lang).focus()
+    await page.keyboard.press(tab)
+
+    // then the View's single stop is the text area
+    await expect(area).toBeFocused()
+    expect(
+      await box.evaluate(
+        (el) =>
+          el.querySelectorAll(
+            'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+          ).length,
+      ),
+    ).toBe(1)
+
+    // when `42`, Enter, `x` and pasted text are entered
+    await page.keyboard.type('42')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('x')
+    await page.keyboard.insertText(' pasted\ttext')
+    // then Enter inserted a line break and the paste landed as pasted
+    await expect(area).toHaveValue('42\nx pasted\ttext')
+    // and the text area is in no form
+    expect(await area.evaluate((el) => (el as HTMLTextAreaElement).form)).toBe(
+      null,
+    )
+
+    // when Escape is pressed
+    await page.keyboard.press('Escape')
+    // then it does nothing of the page's: no dialog, no request, the address and the text stay
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(area).toBeFocused()
+    await expect(area).toHaveValue('42\nx pasted\ttext')
+    expect(page.url()).toBe(url)
+
+    // when Tab is pressed
+    await page.keyboard.press(tab)
+    // then it goes on, out of the View
+    await expect(area).not.toBeFocused()
+    await settle(page)
+    expect(sent.map((request) => request.url())).toEqual([])
+
+    // and the browser's own sentence capitalisation and spell check apply, with no input mode
+    for (const attribute of [
+      'autocapitalize',
+      'autocorrect',
+      'spellcheck',
+      'inputmode',
+      'enterkeyhint',
+    ])
+      expect(await area.getAttribute(attribute), attribute).toBeNull()
+  })
+}
+
+// ---- The row of the outline and the picker (R4-S4) ----
+
+const rowRuns = [
+  {
+    lang: 'en' as const,
+    short: 'Text',
+    prompt:
+      'Describe your room in as many sentences as you can, and tell the class what you like most about it',
+    theory: 'Hello, my name is Anna.',
+    heading: 'Written answer',
+  },
+  {
+    lang: 'ru' as const,
+    short: 'Текст',
+    prompt:
+      'Опишите свою комнату как можно подробнее и расскажите классу, что вам в ней нравится больше всего',
+    theory: 'Привет, меня зовут Анна.',
+    heading: 'Письменный ответ',
+  },
+]
+
+// The corrupt item of the scenario (`{"prompt": 5}`) cannot be stored: the backend refuses a
+// payload whose prompt is no string. Its row (the short name alone) is the unit test of
+// `outlineText` and the registry (R3-S9 and R4-S4 there).
+for (const run of rowRuns) {
+  test(`[web-item-free-text/R4-S4] The row shows the icon, the short name and the wrapped prompt, the picker the new entry (${run.lang}${phone ? ' at 360' : ' at 1280'})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    const text = copy(run.lang).items
+    // given a part with a theory item and a free-text item with a long first line
+    const lesson = await setup(page, playwright, baseURL, run.lang)
+    await post(page, lesson.itemsPath, {
+      type: 'theory',
+      payload: { text: run.theory },
+    })
+    const item = await post(page, lesson.itemsPath, {
+      type: 'free-text',
+      payload: { prompt: `${run.prompt}\n\nSecond line.` },
+    })
+
+    // when the teacher opens the lesson page and the picker
+    await lesson.open()
+    await page.getByRole('button', { name: text.add }).first().click()
+    const picker = page.getByRole('list', { name: text.picker.label })
+    const groups = await picker.locator(':scope > *').allTextContents()
+    const at = (heading: string) =>
+      groups.findIndex((group) => group.startsWith(heading))
+
+    // then the picker shows the group "Questions" with "Multiple choice", "Number answer" and
+    // then "Written answer" (strong, with its muted line), before "Order and match"
+    expect(at(text.groups.questions)).toBeGreaterThanOrEqual(0)
+    expect(at(text.groups.orderMatch)).toBeGreaterThan(
+      at(text.groups.questions),
+    )
+    const group = picker
+      .locator(':scope > *')
+      .filter({ hasText: text.groups.questions })
+    await expect(group).toHaveCount(1)
+    const entries = group.getByRole('button')
+    await expect(entries).toHaveCount(3)
+    await expect(entries.nth(0)).toContainText(text.types.test.full)
+    await expect(entries.nth(1)).toContainText(text.types.numeric.full)
+    await expect(entries.nth(2)).toContainText(text.types.freeText.full)
+    await expect(entries.nth(2)).toContainText(text.types.freeText.description)
+    await expect(
+      entries.nth(2).getByText(text.types.freeText.full, { exact: true }),
+    ).toHaveCSS('font-weight', '600')
+    await expect(
+      entries
+        .nth(2)
+        .getByText(text.types.freeText.description, { exact: true }),
+    ).toHaveCSS(
+      'color',
+      await resolved(page, 'color', 'var(--color-text-muted)'),
+    )
+
+    // when the page is shown again and the row is read
+    await lesson.open()
+    const list = page.getByRole('list', {
+      name: text.listLabel.replace('{{title}}', 'Vocabulary'),
+    })
+    const row = list.getByRole('button', {
+      name: `${run.short}, ${run.prompt}`,
+      exact: true,
+    })
+    await expect(row).toBeVisible()
+
+    // then the row has the icon, the short name which fits its column without a break, and the
+    // whole first line wrapped on as many lines as it needs and never clamped
+    const measured = await row.evaluate((el) => {
+      const [icon, type, textBox] = [...el.children] as HTMLElement[]
+      const line = parseFloat(getComputedStyle(textBox).lineHeight)
+      const range = document.createRange()
+      range.selectNodeContents(type)
+      const probe = document.createElement('span')
+      probe.style.width = 'var(--type-label-width)'
+      el.append(probe)
+      const column = probe.getBoundingClientRect().width
+      probe.remove()
+      return {
+        icon: icon.querySelector('svg') !== null,
+        short: type.textContent,
+        lines: new Set(
+          [...range.getClientRects()].map((r) => Math.round(r.top)),
+        ).size,
+        typeFits: type.scrollWidth <= type.getBoundingClientRect().width + 0.5,
+        typeWidth: type.getBoundingClientRect().width,
+        column,
+        text: textBox.textContent,
+        textLines: textBox.getBoundingClientRect().height / line,
+        clamp: getComputedStyle(textBox).webkitLineClamp,
+        clipped: textBox.scrollHeight - textBox.clientHeight,
+        rowClipped: el.scrollWidth - el.clientWidth,
+      }
+    })
+    expect(measured.icon).toBe(true)
+    expect(measured.short).toBe(run.short)
+    expect(measured.lines).toBe(1)
+    expect(measured.typeFits).toBe(true)
+    expect(measured.typeWidth).toBeCloseTo(measured.column, 0)
+    expect(measured.text).toBe(run.prompt)
+    expect(measured.textLines).toBeGreaterThan(phone ? 2.5 : 0.5)
+    expect(['none', '']).toContain(measured.clamp)
+    expect(measured.clipped).toBeLessThanOrEqual(0)
+    expect(measured.rowClipped).toBeLessThanOrEqual(0)
+
+    // and the page has no side scroll, the chosen row is marked as the others are, and the
+    // editor heading is the full name
+    await noSideScroll(page)
+    await row.click()
+    await expect(page).toHaveURL(new RegExp(`\\?item=${item.id}$`))
+    if (!phone) {
+      await expect(row).toHaveAttribute('aria-current', 'true')
+      await expect(list.getByRole('button').first()).not.toHaveAttribute(
+        'aria-current',
+        /.*/,
+      )
+    }
+    await expect(
+      pane(page, run.lang).getByRole('heading', {
+        level: 2,
+        name: run.heading,
+      }),
+    ).toBeVisible()
+    await noSideScroll(page)
+  })
+}
+
+// ---- The lesson preview page (R4-S5) ----
+
+test('[web-item-free-text/R4-S5] The lesson preview page shows the prompt and the text area and sends nothing', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a lesson with a free-text item with a title and the limits 20 and 100 and a theory
+  // item
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'theory',
+    payload: { text: 'Say hello.' },
+  })
+  await post(page, lesson.itemsPath, {
+    type: 'free-text',
+    title: 'Quick check',
+    payload: {
+      prompt: '## Write\n\nDescribe your room.',
+      minLength: 20,
+      maxLength: 100,
+    },
+  })
+
+  // when the page is shown and the teacher types a text and changes it
+  await page.goto(`${lesson.url}/preview`)
+  const area = page.getByRole('textbox', {
+    name: en.items.freeText.view.answerLabel,
+    exact: true,
+  })
+  await expect(area).toHaveCount(1)
+  await expect(area).toBeVisible()
+  await settle(page)
+  const sent = recordRequests(page)
+
+  // then the item shows its title, the prompt as Markdown with its heading below the title's
+  // level, the text area as wide as the reading column and the counter
+  const title = page.getByRole('heading', { name: 'Quick check' })
+  await expect(title).toBeVisible()
+  const write = page.getByRole('heading', { name: 'Write', exact: true })
+  await expect(write).toBeVisible()
+  const levels = await Promise.all(
+    [title, write].map((heading) =>
+      heading.evaluate((el) => Number(el.tagName.slice(1))),
+    ),
+  )
+  expect(levels[1]).toBeGreaterThan(levels[0])
+  const reading = parseFloat(
+    await resolved(page, 'width', 'var(--reading-width)'),
+  )
+  const view = await readView(area)
+  expect(view.area.width).toBeLessThanOrEqual(reading + 1)
+  near(view.area.width, view.view.width)
+  expect(view.area.x).toBeGreaterThanOrEqual(0)
+  expect(right(view.area)).toBeLessThanOrEqual(page.viewportSize()!.width)
+  if (!phone) near(view.area.width, reading)
+  else expect(view.area.width).toBeGreaterThan(page.viewportSize()!.width - 64)
+  expect(view.counterText).toBe(
+    fill(en.items.freeText.counter.both, { n: '0', max: '100', min: '20' }),
+  )
+  await noSideScroll(page)
+  await area.fill('Hello')
+  await expect(counterOf(area)).toHaveText(bothText(5, 100, 20))
+  await area.fill('Hello there, my room is big and bright.')
+  await expect(counterOf(area)).toHaveText(bothText(39, 100, 20))
+  await expect(area).toHaveValue('Hello there, my room is big and bright.')
+
+  // and no request is sent for the typed text, nothing is announced except the status of
+  // R3-S5, there is no form and no button, and the View holds no `data-*` attribute
+  await settle(page)
+  expect(sent.map((request) => request.url())).toEqual([])
+  const main = page.locator('main')
+  await expect(main.locator('form')).toHaveCount(0)
+  // (at 360 the page has its own back button, so the item's own View is looked at)
+  await expect(area.locator('xpath=../..').locator('button, form')).toHaveCount(
+    0,
+  )
+  await expect(main.locator('[aria-live], [role="alert"]')).toHaveCount(0)
+  const statuses = await main
+    .locator('[role="status"]')
+    .evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''))
+  for (const status of statuses)
+    expect([
+      '',
+      en.lessonPreview.notice,
+      en.items.freeText.status.ok,
+      en.items.freeText.status.short,
+      en.items.freeText.status.over,
+    ]).toContain(status)
+  // the text crossed the minimum, which the View announced once
+  expect(statuses).toContain(en.items.freeText.status.ok)
+  const dom = await area.locator('xpath=../..').evaluate((root) => ({
+    data: [root, ...root.querySelectorAll('*')].some((el) =>
+      el.getAttributeNames().some((name) => name.startsWith('data-')),
+    ),
+  }))
+  expect(dom.data).toBe(false)
+})
+
+// ---- The student's lesson page (R4-S6) ----
+
+test('[web-item-free-text/R4-S6] A student sees the live prompt, a text area as wide as the item column and the counter, and no Send button', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a lesson with a theory item and two free-text items, one with limits and one with none
+  const seed = await seedStudent(page, playwright, baseURL, [
+    {
+      title: 'Greetings',
+      open: true,
+      parts: [
+        {
+          title: 'Warm-up',
+          items: [
+            {
+              type: 'theory',
+              title: 'Hello',
+              payload: { text: 'Say **hello**.' },
+            },
+            {
+              type: 'free-text',
+              title: 'Your day',
+              payload: {
+                prompt: 'Describe **your day**.',
+                minLength: 50,
+                maxLength: 500,
+              },
+            },
+            {
+              type: 'free-text',
+              payload: { prompt: 'Describe your room.' },
+            },
+          ],
+        },
+      ],
+    },
+  ])
+  await page.setViewportSize({ width: phone ? 360 : 1280, height: 800 })
+  const sent = recordRequests(page)
+
+  // when the page is shown and the student types a text
+  await page.goto(lessonUrl(seed))
+  const areas = page.getByRole('textbox', {
+    name: en.items.freeText.view.answerLabel,
+    exact: true,
+  })
+  await expect(areas).toHaveCount(2)
+  await settle(page)
+  const loaded = sent.length
+  await areas.first().fill('My day was long.')
+  await areas.nth(1).fill('Big.')
+  await expect(areas.first()).toHaveValue('My day was long.')
+  await expect(areas.nth(1)).toHaveValue('Big.')
+
+  // then each free-text item shows its prompt as Markdown, a text area as wide as the item
+  // column (336 at 360 and 640 at 1280) and the counter, in the order received
+  const column = phone ? 336 : 640
+  const first = await readView(areas.first())
+  const second = await readView(areas.nth(1))
+  near(first.area.width, column)
+  near(second.area.width, column)
+  near(first.area.width, first.view.width)
+  expect(first.counterText).toBe(bothText(16, 500, 50))
+  expect(second.counterText).toBe(
+    fill(en.items.freeText.counter.none_other, { count: '4' }),
+  )
+  await expect(
+    page.getByText('your day', { exact: true }).locator('xpath=self::strong'),
+  ).toBeVisible()
+  const order = await page.evaluate(() => {
+    const at = (needle: string) =>
+      [...document.querySelectorAll('main *')].findIndex(
+        (el) => el.children.length === 0 && el.textContent?.includes(needle),
+      )
+    const areas = [...document.querySelectorAll('main textarea')]
+    const all = [...document.querySelectorAll('main *')]
+    return {
+      theory: at('hello'),
+      first: all.indexOf(areas[0]),
+      second: all.indexOf(areas[1]),
+      roomPrompt: at('Describe your room.'),
+    }
+  })
+  expect(order.theory).toBeGreaterThan(-1)
+  expect(order.theory).toBeLessThan(order.first)
+  expect(order.first).toBeLessThan(order.roomPrompt)
+  expect(order.roomPrompt).toBeLessThan(order.second)
+
+  // and there is no "Send" button and no unsupported line, and no request was sent
+  await expect(
+    page.getByRole('button', { name: en.studentLesson.send }),
+  ).toHaveCount(0)
+  await expect(page.getByText(en.studentLesson.unsupported)).toHaveCount(0)
+  await settle(page)
+  expect(sent.length).toBe(loaded)
+  await noSideScroll(page)
+})
