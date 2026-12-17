@@ -481,25 +481,15 @@ test('[web-item-free-text/R3-S5] After a change of limits the same state is anno
   // then nothing is written: the region still holds the earlier text
   expect(status().textContent).toBe(en.items.freeText.status.over)
 
-  // and typing up to 11 empties the region and then writes "Over" again, so it is announced
-  const seen: string[] = []
-  const observer = new MutationObserver(() => {})
-  observer.observe(status(), {
-    childList: true,
-    characterData: true,
-    subtree: true,
-  })
+  // and typing up to 11 writes "Over" again with a trailing no-break space, so the region's
+  // text changes and it is announced
+  const before = status().textContent
   type(11)
-  for (const record of observer.takeRecords()) {
-    for (const node of record.removedNodes) seen.push(`-${node.textContent}`)
-    for (const node of record.addedNodes) seen.push(`+${node.textContent}`)
-  }
-  observer.disconnect()
-  expect(seen).toEqual([
-    `-${en.items.freeText.status.over}`,
-    `+${en.items.freeText.status.over}`,
-  ])
-  expect(status().textContent).toBe(en.items.freeText.status.over)
+  const after = status().textContent
+  expect(after).not.toBe(before)
+  expect((after ?? '').replace(/\u00a0/g, '')).toBe(
+    en.items.freeText.status.over,
+  )
 })
 
 test.each([{ prompt: '' }, { prompt: '  \n ' }])(

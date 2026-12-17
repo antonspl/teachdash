@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '../../i18n'
 import { Content } from '../../ui/Content'
@@ -97,17 +97,6 @@ function FreeTextView({ content, lang }: ViewProps<FreeTextContent, unknown>) {
   const [status, setStatus] = useState('')
   const prompt = promptOf(objectOf(content).prompt)
   const limits = limitsOf(content)
-  // A message that equals the text the region already holds (possible after a silent change
-  // of limits) is not a change for assistive technology: the region is emptied first and the
-  // message is written in a later commit, by the effect below.
-  const [queued, setQueued] = useState<string | null>(null)
-  useEffect(() => {
-    if (queued === null) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the write must be a later commit than the emptying
-    setStatus(queued)
-    setQueued(null)
-  }, [queued])
-
   if (isBlank(prompt)) {
     return (
       <p className={styles.empty} lang={i18n.resolvedLanguage ?? i18n.language}>
@@ -144,12 +133,10 @@ function FreeTextView({ content, lang }: ViewProps<FreeTextContent, unknown>) {
     const after = stateOf(next.length, limits)
     if (after !== stateOf(count, limits)) {
       const message = t(STATUS_KEY[after])
-      if (message === status) {
-        setStatus('')
-        setQueued(message)
-      } else {
-        setStatus(message)
-      }
+      // The same text as the region holds (possible after a silent change of limits) would
+      // change nothing for assistive technology: the repeat takes a trailing no-break space,
+      // as the matching View does.
+      setStatus((before) => (before === message ? `${message}\u00a0` : message))
     }
     setText(next)
   }
