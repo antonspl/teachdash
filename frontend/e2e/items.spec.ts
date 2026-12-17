@@ -2713,7 +2713,8 @@ test('[web-content-items/R2-S10] A press on a row closes the popover and also se
     if (request.method() === 'POST') requests.push(request.url())
   })
   // tall enough for the panel to open below the button, off the rows above it
-  await page.setViewportSize({ width: 1280, height: 1000 })
+  // (#766, ui-item-reorder: raised from 1000 by 70, the ninth entry's 66.8 px)
+  await page.setViewportSize({ width: 1280, height: 1070 })
   await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
   await addOf(page).click()
   await expect(pickerList(page)).toBeVisible()
@@ -3278,7 +3279,8 @@ test('[web-content-items/R2-S26] While a create runs every other request is igno
   page,
 }) => {
   // tall enough for the panel to open below the button, off the rows and heads above it
-  await page.setViewportSize({ width: 1280, height: 1000 })
+  // (#766, ui-item-reorder: raised from 1000 by 70, the ninth entry's 66.8 px)
+  await page.setViewportSize({ width: 1280, height: 1070 })
   await openBusy(page)
   const held = gate()
   const bodies = await mockCreate(page, async (route) => {
