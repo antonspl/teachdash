@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '../../i18n'
 import { Content } from '../../ui/Content'
@@ -97,15 +97,16 @@ function FreeTextView({ content, lang }: ViewProps<FreeTextContent, unknown>) {
   const [status, setStatus] = useState('')
   const prompt = promptOf(objectOf(content).prompt)
   const limits = limitsOf(content)
-
-  // A change of limits clears the status without announcing it (D17), so the next state
-  // change typing causes is written even when its text equals the one cleared.
-  const limitsKey = `${limits.min ?? ''}/${limits.max}`
-  const [seenLimits, setSeenLimits] = useState(limitsKey)
-  if (limitsKey !== seenLimits) {
-    setSeenLimits(limitsKey)
-    setStatus('')
-  }
+  // A message that equals the text the region already holds (possible after a silent change
+  // of limits) is not a change for assistive technology: the region is emptied first and the
+  // message is written in a later commit, by the effect below.
+  const [queued, setQueued] = useState<string | null>(null)
+  useEffect(() => {
+    if (queued === null) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the write must be a later commit than the emptying
+    setStatus(queued)
+    setQueued(null)
+  }, [queued])
 
   if (isBlank(prompt)) {
     return (
@@ -141,7 +142,15 @@ function FreeTextView({ content, lang }: ViewProps<FreeTextContent, unknown>) {
 
   const type = (next: string) => {
     const after = stateOf(next.length, limits)
-    if (after !== stateOf(count, limits)) setStatus(t(STATUS_KEY[after]))
+    if (after !== stateOf(count, limits)) {
+      const message = t(STATUS_KEY[after])
+      if (message === status) {
+        setStatus('')
+        setQueued(message)
+      } else {
+        setStatus(message)
+      }
+    }
     setText(next)
   }
 
