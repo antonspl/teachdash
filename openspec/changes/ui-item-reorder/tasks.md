@@ -52,6 +52,6 @@ This is a frontend-only change: no "Failing tests" section and no test review ta
 ## Workflow follow-up
 
 - Run the code review gate as 8.3 says, and the full 3-project `test-runner` run after the last slice.
-- List in the PR block "Engineer must look" the stale design-source lines of design.md with their proposed wording and the departures (D18), the Russian-draft note (the copy, including the dialog body) and D1, D3, D4, D5, D11, D14, D15 and D18, and the six readings of proposal.md and D19, D20, D21 and D23; nothing under `.agents/design/` is edited; the list stands in for the same-PR edit of `.agents/design/index.md` Precedence and the engineer decides at the final review.
+- List in the PR block "Engineer must look" the stale design-source lines of design.md with their proposed wording and the departures (D18), the Russian-draft note (the copy, including the dialog body) and D1, D3, D4, D5, D11, D14, D15 and D18, and the six readings of proposal.md and D19, D20, D21, D22 and D23; nothing under `.agents/design/` is edited; the list stands in for the same-PR edit of `.agents/design/index.md` Precedence and the engineer decides at the final review.
 - Archive the change in the same PR after code approval; sync the deltas (ADDED `web-item-reorder` R1, R2, R3, R4; MODIFIED `web-content-items` R2, R7, R12, R13; MODIFIED `web-item-matching` R4) and verify scenario coverage.
 - Mark the PR ready for the final code owner review.
