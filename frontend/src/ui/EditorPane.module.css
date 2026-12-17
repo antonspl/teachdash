@@ -24,6 +24,13 @@
   min-inline-size: 0;
 }
 
+/* A field scrolled into view stops a little short of the window's edge, so that its focus ring
+   and the padding of its row are clear of the bars too, and a whole-pixel scroll position leaves
+   no fraction of it clipped. */
+.view :is(input, textarea, select) {
+  scroll-margin-block: var(--space-adjacent);
+}
+
 /* The Editor's own region: a node for the error count of the form, no box of its own. */
 .editorRegion {
   display: contents;
