@@ -2548,6 +2548,9 @@ test('[web-content-items/R2-S1] "Add item" shows once a part\'s items have loade
 test('[web-content-items/R2-S2] At 1280 the popover opens right of the button, top aligned, with the overlay shadow and focus on its entry with the inset ring', async ({
   page,
 }) => {
+  // high enough for the six-entry panel to fit below the button (about 470 px on macOS,
+  // about 525 px on Linux fonts)
+  await page.setViewportSize({ width: 1280, height: 1000 })
   await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
   const add = addOf(page)
   await add.focus()
@@ -2593,8 +2596,11 @@ test('[web-content-items/R2-S2] At 1280 the popover opens right of the button, t
 test('[web-content-items/R2-S3] The popover flips up near the bottom edge: its bottom edge is level with the button and it stays inside the viewport', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 500 })
-  await openLesson(page, manyItems(12))
+  // the panel (about 470 px on macOS, about 525 px on Linux fonts) must fit the viewport
+  // with its inset, or it would scroll inside and not sit level with the button
+  const viewportHeight = 700
+  await page.setViewportSize({ width: 1280, height: viewportHeight })
+  await openLesson(page, manyItems(30))
   const add = addOf(page)
   await add.evaluate((el) => {
     const bottom = el.getBoundingClientRect().bottom
@@ -2609,7 +2615,7 @@ test('[web-content-items/R2-S3] The popover flips up near the bottom edge: its b
   expect(panel.y + panel.height).toBeCloseTo(button.y + button.height, 0)
   expect(panel.x).toBeCloseTo(button.x + button.width + 4, 0)
   expect(panel.y).toBeGreaterThanOrEqual(8)
-  expect(panel.y + panel.height).toBeLessThanOrEqual(500 - 8 + 1)
+  expect(panel.y + panel.height).toBeLessThanOrEqual(viewportHeight - 8 + 1)
   await expect(pickerEntry(page)).toBeFocused()
 })
 
@@ -2683,6 +2689,8 @@ test('[web-content-items/R2-S10] A press on a row closes the popover and also se
   page.on('request', (request) => {
     if (request.method() === 'POST') requests.push(request.url())
   })
+  // tall enough for the panel to open below the button, off the rows above it
+  await page.setViewportSize({ width: 1280, height: 1000 })
   await openLesson(page, [item('i1', 'Hello', 1), item('i2', 'Goodbye', 2)])
   await addOf(page).click()
   await expect(pickerList(page)).toBeVisible()
@@ -2772,7 +2780,7 @@ test('[web-content-items/R2-S20] Keyboard: Tab to "Add item", Enter opens with f
 test('[web-content-items/R2-S22] The popover follows its button while the page scrolls by 40px and when the window is resized', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1280, height: 1000 })
   await openLesson(page, manyItems(40))
   const add = addOf(page)
   await add.evaluate((el) => el.scrollIntoView({ block: 'center' }))
@@ -2791,7 +2799,7 @@ test('[web-content-items/R2-S22] The popover follows its button while the page s
     button.x + button.width + 4,
     0,
   )
-  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.setViewportSize({ width: 1100, height: 1000 })
   await expect(pickerList(page)).toBeVisible()
   await expect
     .poll(async () => {
@@ -3116,8 +3124,9 @@ test('[web-content-items/R2-S23] While a create runs Escape, a press on blank sp
 test('[web-content-items/R2-S23] A locked panel whose button scrolled out stays open, and a failure brings it back into view with focus on the pressed entry', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 500 })
-  await openLesson(page, manyItems(12))
+  // the panel with its banner must fit the viewport (about 525 px plus the banner on Linux)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openLesson(page, manyItems(30))
   const held = gate()
   await mockCreate(page, async (route) => {
     await held.opened
@@ -3229,6 +3238,8 @@ async function pressWhileBusy(page: Page) {
 test('[web-content-items/R2-S26] While a create runs every other request is ignored, a row press only selects, and the new item wins over it when the create succeeds', async ({
   page,
 }) => {
+  // tall enough for the panel to open below the button, off the rows and heads above it
+  await page.setViewportSize({ width: 1280, height: 1000 })
   await openBusy(page)
   const held = gate()
   const bodies = await mockCreate(page, async (route) => {
