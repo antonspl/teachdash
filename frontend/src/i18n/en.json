@@ -890,6 +890,91 @@
         "statementsTooMany": "Use at most {{max, number}}\u00a0statements."
       }
     },
+    "reorder": {
+      "label": "Entries",
+      "hint": "Each entry is one exercise.",
+      "mode": {
+        "legend": "Mode",
+        "words": "Words",
+        "sentences": "Sentences",
+        "letters": "Letters (unscramble a word)",
+        "hint": {
+          "words": "Type the words in the correct order, separated by spaces. Punctuation stays with its word. A word is up to {{max, number}}\u00a0characters.",
+          "sentences": "Type one sentence per line, in the correct order. A sentence is up to {{max, number}}\u00a0characters.",
+          "letters": "Type the letters of one word in the correct order. Without spaces every character is a unit; with spaces every group of up to {{max, number}}\u00a0characters is a unit: “ch a t” gives ch, a, t."
+        }
+      },
+      "entryHeading": "Entry {{number}}",
+      "textName": "Entry {{number}}, text",
+      "chipsName": "Entry {{number}}, units in the correct order",
+      "chipTooLong": ", too long",
+      "unitCount": "{{count, number}} of {{max, number}}\u00a0units",
+      "hintLabel": "Hint (optional)",
+      "hintNote": "Students see it under the answer line. Up to {{max, number}}\u00a0characters.",
+      "addEntry": "Add entry",
+      "removeEntry": "Remove entry",
+      "removeEntryFor": "Remove entry {{number}}",
+      "removeDialog": {
+        "title": "Remove entry {{number}}?",
+        "body": "Entry {{number}} and its units are removed from the editor. The item changes when you save.",
+        "cancel": "Keep entry",
+        "confirm": "Remove entry"
+      },
+      "entryCounter": "Entries: {{count, number}} of {{max, number}}",
+      "totalCounter": "Units in all entries: {{count, number}} of {{max, number}}",
+      "modeFlag": {
+        "one": "Entry {{numbers}} does not fit this mode.",
+        "other": "Entries {{numbers}} do not fit this mode.",
+        "and": "and"
+      },
+      "errors": {
+        "mode": {
+          "REQUIRED": "Choose a mode.",
+          "INVALID_FORMAT": "Choose one of the available modes."
+        },
+        "units": {
+          "REQUIRED": "Enter the units of this entry.",
+          "TOO_SHORT": "Add at least {{min, number}}\u00a0units.",
+          "TOO_LONG": "An entry has at most {{max, number}}\u00a0units.",
+          "tooLongUnit_one": "{{count, number}}\u00a0unit is longer than {{max, number}}\u00a0characters. Shorten it or change the mode.",
+          "tooLongUnit_other": "{{count, number}}\u00a0units are longer than {{max, number}}\u00a0characters. Shorten it or change the mode.",
+          "INVALID_FORMAT": "Use at least 2 different units."
+        },
+        "hint": {
+          "TOO_LONG": "The hint is longer than {{max, number}}\u00a0characters. Shorten it."
+        },
+        "entriesTooFew": "Add at least {{min, number}}\u00a0entry.",
+        "entriesTooMany": "Use at most {{max, number}}\u00a0entries.",
+        "totalTooMany": "Use at most {{max, number}}\u00a0units in all entries."
+      },
+      "view": {
+        "hint": {
+          "words": "Select the words in the correct order. Select a word in your answer to take it back.",
+          "sentences": "Select the sentences in the correct order. Select a sentence in your answer to take it back.",
+          "letters": "Select the letters in the correct order. Select a letter in your answer to take it back."
+        },
+        "exercise": "Exercise {{number}}",
+        "answerName": "Your answer",
+        "bankName": {
+          "words": "Words to choose from",
+          "sentences": "Sentences to choose from",
+          "letters": "Letters to choose from"
+        },
+        "answerEmpty": "Your answer appears here.",
+        "startAgain": "Start again",
+        "live": {
+          "placed": "Placed at position {{position, number}} of {{total, number}}.",
+          "allPlaced": {
+            "words": "All words are placed.",
+            "sentences": "All sentences are placed.",
+            "letters": "All letters are placed."
+          },
+          "taken": "Taken back. {{count, number}} of {{total, number}} placed.",
+          "reset": "Started again. 0 of {{total, number}} placed.",
+          "withExercise": "Exercise {{number}}: {{text}}"
+        }
+      }
+    },
     "gapFill": {
       "label": "Text with gaps",
       "hint": "Write each gap in square brackets and separate its accepted answers with a slash, for example: I have a [kitty/cat]. To use [ ] / or \\ as plain text, put a backslash before it.",
