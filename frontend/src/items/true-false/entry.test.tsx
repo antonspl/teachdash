@@ -431,3 +431,25 @@ test('[web-item-true-false/R4-S6] The controlled props are ignored and the View 
     expect(input.hasAttribute('aria-invalid')).toBe(false)
   }
 })
+
+test.each([
+  { ui: 'ru', content: 'en', words: ['Верно', 'Неверно', 'Не указано'] },
+  { ui: 'en', content: 'ru', words: ['True', 'False', 'Not stated'] },
+])(
+  '[web-item-true-false/R4-S1] The option words carry the UI language inside a box set to the content language, UI $ui and content $content',
+  async ({ ui, content, words: expected }) => {
+    await i18next.changeLanguage(ui)
+    const { container } = render(
+      <div lang={content}>
+        <View content={THREE} lang={content} />
+      </div>,
+    )
+    const first = container.querySelector('fieldset')!
+    const spans = Array.from(first.querySelectorAll('label > span'))
+    expect(spans.map((span) => span.textContent)).toEqual(expected)
+    for (const span of spans) {
+      expect(span.closest('[lang]')).toBe(span)
+      expect(span.getAttribute('lang')).toBe(ui)
+    }
+  },
+)
