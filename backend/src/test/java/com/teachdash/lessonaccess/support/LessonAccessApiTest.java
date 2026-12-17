@@ -58,6 +58,34 @@ public abstract class LessonAccessApiTest extends ApiTest {
 		return client.get(lessonsPath(courseId, studentId));
 	}
 
+	protected static String studentLessonsAccessPath(Object courseId, Object studentId) {
+		return lessonsPath(courseId, studentId) + "/access";
+	}
+
+	protected static String lessonAccessPath(Object courseId, Object lessonId) {
+		return "/api/teacher/courses/" + courseId + "/lessons/" + lessonId + "/access";
+	}
+
+	/** Opens every lesson of the course for the student. */
+	protected static Response openAllLessons(TestClient client, Object courseId, Object studentId) {
+		return client.put(studentLessonsAccessPath(courseId, studentId));
+	}
+
+	/** Closes every lesson of the course for the student. */
+	protected static Response closeAllLessons(TestClient client, Object courseId, Object studentId) {
+		return client.delete(studentLessonsAccessPath(courseId, studentId));
+	}
+
+	/** Opens the lesson for every student assigned to the course. */
+	protected static Response openLessonForAll(TestClient client, Object courseId, Object lessonId) {
+		return client.put(lessonAccessPath(courseId, lessonId));
+	}
+
+	/** Closes the lesson for every student assigned to the course. */
+	protected static Response closeLessonForAll(TestClient client, Object courseId, Object lessonId) {
+		return client.delete(lessonAccessPath(courseId, lessonId));
+	}
+
 	protected static void assertNotFound(Response response) {
 		response.then().statusCode(404)
 				.body("code", equalTo("NOT_FOUND"))
@@ -114,5 +142,54 @@ public abstract class LessonAccessApiTest extends ApiTest {
 
 	protected long countAccess() {
 		return countRows("lesson_access");
+	}
+
+	/** A student of the teacher assigned to the course; no password, so it is cheap to create in numbers. */
+	protected UUID enrolledStudent(UUID teacherId, UUID courseId, String name, String email) {
+		UUID id = createUser("STUDENT", name, email, null, true);
+		assignStudent(teacherId, id);
+		assignCourse(courseId, id);
+		return id;
+	}
+
+	/** Inserts a running live session with a participant row for each student, who must have the lesson open. */
+	protected UUID startLiveSession(UUID teacherId, UUID courseId, UUID lessonId, UUID... students) {
+		UUID id = UUID.randomUUID();
+		jdbc.sql("""
+				insert into live_sessions (id, teacher_id, course_id, lesson_id, started_at)
+				values (:id, :teacher, :course, :lesson, :started)
+				""")
+				.param("id", id)
+				.param("teacher", teacherId)
+				.param("course", courseId)
+				.param("lesson", lessonId)
+				.param("started", Timestamp.from(Instant.now(clock)))
+				.update();
+		for (UUID student : students) {
+			jdbc.sql("""
+					insert into live_session_participants (session_id, course_id, student_id, lesson_id)
+					values (:session, :course, :student, :lesson)
+					""")
+					.param("session", id)
+					.param("course", courseId)
+					.param("student", student)
+					.param("lesson", lessonId)
+					.update();
+		}
+		return id;
+	}
+
+	protected Set<UUID> participantsOf(UUID sessionId) {
+		return Set.copyOf(jdbc.sql("select student_id from live_session_participants where session_id = :session")
+				.param("session", sessionId)
+				.query(UUID.class)
+				.list());
+	}
+
+	protected boolean isRunning(UUID sessionId) {
+		return jdbc.sql("select ended_at is null from live_sessions where id = :id")
+				.param("id", sessionId)
+				.query(Boolean.class)
+				.single();
 	}
 }
