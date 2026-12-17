@@ -531,10 +531,12 @@ test("[web-content-items/R7-S4] The pane renders the entry's Editor with the con
   // and the box shows the View over project({"value": 2}) once the preview delay has passed
   expect(within(pane()).getByText('Shown {"value":1}')).toBeTruthy()
   await within(pane()).findByText('Shown {"value":2}')
-  expect(viewCalls[viewCalls.length - 1]).toMatchObject({
-    content: { value: 2 },
-    lang: 'en',
-  })
+  await waitFor(() =>
+    expect(viewCalls[viewCalls.length - 1]).toMatchObject({
+      content: { value: 2 },
+      lang: 'en',
+    }),
+  )
 
   // and "Save" sends one PATCH with the version, no title and the payload
   fireEvent.click(saveButton())
@@ -564,7 +566,7 @@ test('[web-content-items/R7-S7] The preview gives the View the projected content
 
   // then the View receives the projected content and the content language, and no onAnswer,
   // answer, disabled or errors prop
-  expect(viewCalls.length).toBeGreaterThan(0)
+  await waitFor(() => expect(viewCalls.length).toBeGreaterThan(0))
   for (const props of viewCalls) {
     expect(props).toEqual({ content: { shown: 1 }, lang: 'ru' })
     expect(
