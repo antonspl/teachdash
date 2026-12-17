@@ -146,7 +146,7 @@ test('[web-content-items/R2-S1] The closed picker is the quiet "Add item" with a
   ).toBeNull()
 })
 
-test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent right of the button, top aligned, with five entries, Theory having focus', () => {
+test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent right of the button, top aligned, with six entries, Theory having focus', () => {
   setWide(true)
   render(<Harness />)
   open()

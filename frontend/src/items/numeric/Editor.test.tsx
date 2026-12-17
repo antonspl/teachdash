@@ -652,6 +652,23 @@ test('[web-item-numeric/R1-S6] A comma typed while an input method composes is c
   expect(field.value).toBe('1.5.')
 })
 
+test('[web-item-numeric/R1-S6] A blur ends a composition that never sent its end, and a comma typed later and the blurred value are converted', async () => {
+  await openSaved([q('A', '', '0')])
+  const field = answer(1)
+  field.focus()
+  fireEvent.compositionStart(field)
+  typeAt(field, '1,5')
+  expect(field.value).toBe('1,5')
+  expect(sent()[0].answer).toBe('1,5')
+  // no compositionend: the blur converts what the field holds
+  leave(field)
+  expect(field.value).toBe('1.5')
+  expect(sent()[0].answer).toBe('1.5')
+  // and the field converts at once again
+  typeAt(field, '1.5,', 4)
+  expect(field.value).toBe('1.5.')
+})
+
 test('[web-item-numeric/R1-S7] The number inputs are text inputs with the keyboard hints and no autocorrection', async () => {
   await openSaved([speed])
   expect(answer(1).type).toBe('text')
@@ -916,7 +933,25 @@ test('[web-item-numeric/R1-S11] A payload that equals the rows by what they send
   expect(
     screen.getAllByRole('textbox', { name: /^Question \d+, text$/ }),
   ).toHaveLength(2)
+  // a non-object question and a non-string text, answer, tolerance or unit read as empty
+  const fields = screen.getAllByRole('textbox')
+  expect(fields).toHaveLength(8)
+  for (const element of fields) {
+    expect((element as HTMLInputElement).value).toBe('')
+  }
   expect(onChange).not.toHaveBeenCalled()
+})
+
+test('[web-item-numeric/R1-S11] A stored payload whose questions is not a list shows no question, the counter at 0 and the list message at Save', async () => {
+  await openSaved('x')
+  expect(
+    screen.queryAllByRole('textbox', { name: /^Question \d+, text$/ }),
+  ).toHaveLength(0)
+  expect(questionCounter().textContent).toBe('Questions: 0 of 25')
+  touch()
+  await press()
+  await waitFor(() => expect(listMessages()).toEqual([m.en.few]))
+  expect(writes()).toEqual([])
 })
 
 test('[web-item-numeric/R1-S11] "Discard changes" and "Load saved version" show the saved questions and the messages of an earlier Save are gone', async () => {

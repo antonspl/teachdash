@@ -6,8 +6,7 @@ import { ITEM_TYPES, type AnyItemTypeEntry } from '../registry'
 import { numericEntry, type NumericContent } from './entry'
 
 // The numeric entry and its View (web-item-numeric R1-S1, R3-S1, R3-S3, R3-S4, R3-S7 and
-// R4-S3) over a test registry: the entry is registered in `ITEM_TYPES` by group 4, so the
-// application's registry run of R1-S1 is there. The look and the layout of R3-S5 and R3-S6 are
+// R4-S3) over the application's registry `ITEM_TYPES`, where the entry is registered. The look and the layout of R3-S5 and R3-S6 are
 // computed styles, which are in `e2e/itemNumeric.spec.ts`.
 
 beforeEach(async () => {
@@ -48,15 +47,25 @@ test.each([
     names: ['Число', 'Числовой ответ', 'Вопрос, ответ на который число.'],
   },
 ])(
-  '[web-item-numeric/R1-S1] The numeric entry over a test registry, UI language $ui',
+  '[web-item-numeric/R1-S1] The numeric entry in the registry of the application, UI language $ui',
   async ({ ui, names }) => {
-    // given a registry with the numeric entry and the UI language
+    // given the application's registry and the UI language
     await i18next.changeLanguage(ui)
 
     // when the entry of the code `numeric` is read
     const entry = registry.find((e) => e.code === 'numeric')!
 
-    // then it has the catalogue's names and the icon tNumeric
+    // then it is the sixth entry, after the test entry, with the catalogue's names and the icon
+    // tNumeric
+    expect(registry.indexOf(entry)).toBe(5)
+    expect(registry[4].code).toBe('test')
+    expect(registry.slice(0, 5).map((e) => e.code)).toEqual([
+      'theory',
+      'gap-fill',
+      'dropdown',
+      'matching',
+      'test',
+    ])
     expect(entry.names).toEqual({
       short: 'items.types.numeric.short',
       full: 'items.types.numeric.full',
