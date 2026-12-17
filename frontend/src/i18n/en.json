@@ -602,7 +602,8 @@
       }
     },
     "placeholder": {
-      "theory": "Theory text goes here."
+      "theory": "Theory text goes here.",
+      "free-text": "Write the task for students here."
     },
     "editor": {
       "label": "Item",
@@ -812,6 +813,42 @@
         },
         "questionsTooFew": "Add at least {{min}} question.",
         "questionsTooMany": "Use at most {{max}} questions."
+      }
+    },
+    "freeText": {
+      "promptLabel": "Task",
+      "minLabel": "Minimum length (optional)",
+      "maxLabel": "Maximum length (optional)",
+      "minHint": "{{min, number}} to {{max, number}}\u00a0characters. Leave empty for no minimum.",
+      "maxHint": "{{min, number}} to {{max, number}}\u00a0characters. Leave empty to allow up to {{max, number}}.",
+      "errors": {
+        "prompt": {
+          "REQUIRED": "Enter the task.",
+          "TOO_LONG": "The task is longer than {{max, number}}\u00a0characters. Shorten it."
+        },
+        "limit": {
+          "INVALID_FORMAT": "Enter a whole number from {{min, number}} to {{max, number}}."
+        },
+        "maxLength": {
+          "BELOW_MIN": "Enter a maximum of {{min, number}} or more."
+        }
+      },
+      "view": {
+        "answerLabel": "Your answer"
+      },
+      "counter": {
+        "none_one": "{{count, number}}\u00a0character",
+        "none_other": "{{count, number}}\u00a0characters",
+        "min_one": "{{count, number}}\u00a0character, at least {{min, number}}",
+        "min_other": "{{count, number}}\u00a0characters, at least {{min, number}}",
+        "max": "{{n, number}} of {{max, number}}",
+        "both": "{{n, number}} of {{max, number}}, at least {{min, number}}",
+        "over": "{{n, number}} of {{max, number}}, {{over, number}} too many"
+      },
+      "status": {
+        "short": "Below the minimum length.",
+        "ok": "Length is within the limits.",
+        "over": "Over the maximum length."
       }
     },
     "gapFill": {
