@@ -7,7 +7,7 @@ import {
 } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
-import { chooseLanguage, createTeacherAndLoginInUi } from './accounts'
+import { chooseLanguage, createTeacherAndLoginInUi, tabKey } from './accounts'
 import { post } from './itemSetup'
 import { settle } from './layout'
 
@@ -1261,4 +1261,787 @@ test('[web-item-numeric/R2-S11] Twenty-five blank questions keep the footer reac
   await last.focus()
   await expect(last).toBeInViewport({ ratio: 1 })
   await expectClear(page, last)
+})
+
+// ---- The View: the keys, the look and the widths (web-item-numeric R3-S2, R3-S5, R3-S6) ----
+
+const previewOf = (page: Page, lang: Lang = 'en') =>
+  pane(page, lang)
+    .getByRole('heading', { name: copy(lang).items.editor.preview.heading })
+    .locator('xpath=../..')
+const lessonPreview = (lesson: { url: string }) => `${lesson.url}/preview`
+
+const viewItem = {
+  questions: [
+    {
+      text: 'A train covers 120 km in 2 hours. How fast is it?',
+      answer: '60.125',
+      tolerance: '0.375',
+      unit: 'km/h',
+    },
+    {
+      text: 'Freezing point of the solution?',
+      answer: '-0.5',
+      tolerance: '0',
+      unit: '°C',
+    },
+  ],
+}
+
+const keyRuns = [
+  { name: '1280 in en', lang: 'en', width: 1280, desktop: true },
+  { name: '1280 in ru', lang: 'ru', width: 1280, desktop: true },
+  { name: '360 in en', lang: 'en', width: 360, desktop: false },
+  { name: '360 in ru', lang: 'ru', width: 360, desktop: false },
+] as const
+
+for (const run of keyRuns) {
+  test(`[web-item-numeric/R3-S2] The label is the input's target, the Tab order and the native keys, nothing of the page on Enter and Escape (${run.name})`, async ({
+    page,
+    playwright,
+    baseURL,
+    browserName,
+  }) => {
+    test.skip(
+      run.desktop === phone,
+      run.desktop ? 'a desktop run' : 'a phone run',
+    )
+    const lang: Lang = run.lang
+    const text = copy(lang).items
+    // given the View in the editor, the Title edited so that "Save" and "Discard" are enabled
+    const lesson = await setup(page, playwright, baseURL, lang, run.width)
+    const item = await post(page, lesson.itemsPath, {
+      type: 'numeric',
+      payload: viewItem,
+    })
+    await lesson.open(`?item=${item.id}`)
+    const title = pane(page, lang).getByRole('textbox', {
+      name: text.editor.titleLabel,
+    })
+    await title.fill('Words')
+    const view = previewOf(page, lang)
+    const inputs = view.getByRole('textbox')
+    await expect(inputs).toHaveCount(2)
+    await expect(view.locator('label')).toHaveCount(2)
+    await settle(page)
+    const sent = recordRequests(page)
+    const tab = tabKey(browserName)
+    const back = tab === 'Tab' ? 'Shift+Tab' : 'Alt+Shift+Tab'
+
+    // when the teacher presses the question text of the first question
+    await view.locator('label').first().click()
+
+    // then the focus is on its input (the text is a label for it)
+    await expect(inputs.nth(0)).toBeFocused()
+
+    // when the teacher tabs from the Title to the View
+    await title.focus()
+    const root = (await view.elementHandle())!
+    const stops: { inView: boolean; name: string }[] = []
+    for (let step = 0; step < 150; step++) {
+      await page.keyboard.press(tab)
+      stops.push(
+        await page.evaluate((box) => {
+          const el = document.activeElement as HTMLElement
+          if (!box.contains(el)) {
+            return {
+              inView: false,
+              name:
+                el.getAttribute('aria-label') ?? el.textContent?.trim() ?? '',
+            }
+          }
+          const all = [...box.querySelectorAll('input, button, a, [tabindex]')]
+          return {
+            inView: true,
+            name: `${el.tagName}:${all.indexOf(el)}`,
+          }
+        }, root),
+      )
+      if (stops.filter((stop) => stop.inView).length === 2) break
+    }
+
+    // then after the editor's controls the Tab goes through the View's inputs in order, one stop
+    // each
+    const first = stops.findIndex((stop) => stop.inView)
+    expect(stops.slice(first - 3, first).map((stop) => stop.name)).toEqual([
+      text.numeric.addQuestion,
+      text.editor.save,
+      text.editor.discard,
+    ])
+    expect(stops.slice(first).map((stop) => stop.name)).toEqual([
+      'INPUT:0',
+      'INPUT:1',
+    ])
+    await expect(inputs.nth(1)).toBeFocused()
+    // the unit is no stop: the next Tab leaves the View
+    await page.keyboard.press(tab)
+    expect(
+      await root.evaluate((box) => box.contains(document.activeElement)),
+    ).toBe(false)
+    await page.keyboard.press(back)
+    await expect(inputs.nth(1)).toBeFocused()
+    await page.keyboard.press(back)
+    await expect(inputs.nth(0)).toBeFocused()
+
+    // when `42` is typed, then Enter and then Escape; the keys are seen by a recorder at the
+    // window, none of them prevented
+    await page.evaluate(() => {
+      const seen: { key: string; prevented: boolean }[] = []
+      ;(window as unknown as { seenKeys: typeof seen }).seenKeys = seen
+      window.addEventListener('keydown', (e) =>
+        seen.push({ key: e.key, prevented: e.defaultPrevented }),
+      )
+    })
+    await page.keyboard.type('42')
+    await expect(inputs.nth(0)).toHaveValue('42')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+
+    // then `42` is shown and still has the focus, and the page did nothing
+    await expect(inputs.nth(0)).toHaveValue('42')
+    await expect(inputs.nth(0)).toBeFocused()
+    await expect(inputs.nth(1)).toHaveValue('')
+    await settle(page)
+    const seenKeys = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            seenKeys: { key: string; prevented: boolean }[]
+          }
+        ).seenKeys,
+    )
+    expect(seenKeys.map((entry) => entry.key)).toEqual([
+      '4',
+      '2',
+      'Enter',
+      'Escape',
+    ])
+    expect(seenKeys.filter((entry) => entry.prevented)).toEqual([])
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(sent.map((request) => request.url())).toEqual([])
+    await expect(page).toHaveURL(new RegExp(`\\?item=${item.id}$`))
+    await expect(title).toHaveValue('Words')
+    await expect(
+      pane(page, lang).getByText(text.editor.note.unsaved, { exact: true }),
+    ).toBeVisible()
+    await expect(saveButton(page, lang)).toBeEnabled()
+  })
+}
+
+// The boxes of the question `at` of the View under `root`: the text, the input, its unit and
+// the row, and what is read of their style.
+function readQuestion(input: Locator) {
+  return input.evaluate((el) => {
+    const rect = (node: Element) => {
+      const r = node.getBoundingClientRect()
+      return { x: r.x, y: r.y, width: r.width, height: r.height }
+    }
+    const label = (el as HTMLInputElement).labels![0]
+    const row = el.parentElement!
+    const unit = el.nextElementSibling
+    const probe = document.createElement('div')
+    probe.style.fontFamily = getComputedStyle(el).fontFamily
+    probe.style.fontSize = getComputedStyle(el).fontSize
+    probe.style.width = 'var(--answer-width)'
+    row.append(probe)
+    const answerWidth = probe.getBoundingClientRect().width
+    probe.remove()
+    let natural: number | null = null
+    if (unit) {
+      const clone = unit.cloneNode(true) as HTMLElement
+      clone.style.position = 'absolute'
+      clone.style.visibility = 'hidden'
+      clone.style.whiteSpace = 'nowrap'
+      clone.style.width = 'max-content'
+      row.append(clone)
+      natural = clone.getBoundingClientRect().width
+      clone.remove()
+    }
+    const input = getComputedStyle(el)
+    const unitStyle = unit ? getComputedStyle(unit) : null
+    return {
+      label: rect(label),
+      row: rect(row),
+      input: rect(el),
+      unit: unit ? rect(unit) : null,
+      unitText: unit?.textContent ?? null,
+      unitNatural: natural,
+      unitFontSize: unitStyle?.fontSize,
+      unitColor: unitStyle?.color,
+      answerWidth,
+      fontSize: input.fontSize,
+      tabular: input.fontVariantNumeric,
+      lineHeight: parseFloat(getComputedStyle(label).lineHeight),
+    }
+  })
+}
+
+test('[web-item-numeric/R3-S5] The look of the field and the unit: idle, hover and focused, with the ring and the unit apart', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  test.skip(phone, 'a desktop run at 1280')
+  // given the View in the preview at 1280 with `42` typed in the first input and the second idle
+  const lesson = await setup(page, playwright, baseURL)
+  const item = await post(page, lesson.itemsPath, {
+    type: 'numeric',
+    payload: viewItem,
+  })
+  await lesson.open(`?item=${item.id}`)
+  const view = previewOf(page)
+  const inputs = view.getByRole('textbox')
+  await expect(inputs).toHaveCount(2)
+  await settle(page)
+  const color = (token: string) => resolved(page, 'color', `var(${token})`)
+  const space = {
+    group: await px(page, '--space-group'),
+    inline: await px(page, '--space-inline'),
+    section: await px(page, '--space-section'),
+    border: await px(page, '--border-width'),
+    control: await px(page, '--control-height'),
+    reading: await px(page, '--text-reading'),
+    radius: await px(page, '--radius'),
+  }
+  await inputs.nth(0).fill('42')
+  await inputs.nth(0).evaluate((el) => (el as HTMLElement).blur())
+  await page.mouse.move(0, 0)
+
+  // when the text, the input and the unit are measured
+  const idle = inputs.nth(1)
+  const idleBox = await readQuestion(idle)
+  const typedBox = await readQuestion(inputs.nth(0))
+
+  // then an idle input has the surface fill, the plain border, the radius, the reading text in
+  // tabular figures, the text colour, the minimum height and the padding
+  const border = await color('--color-control-border')
+  await expect(idle).toHaveCSS(
+    'background-color',
+    await resolved(page, 'background-color', 'var(--color-surface)'),
+  )
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    await expect(idle).toHaveCSS(`border-${side}-width`, `${space.border}px`)
+    await expect(idle).toHaveCSS(`border-${side}-style`, 'solid')
+    await expect(idle).toHaveCSS(`border-${side}-color`, border)
+  }
+  await expect(idle).toHaveCSS('padding-left', `${space.group}px`)
+  await expect(idle).toHaveCSS('padding-right', `${space.group}px`)
+  await expect(idle).toHaveCSS('border-top-left-radius', `${space.radius}px`)
+  await expect(idle).toHaveCSS('font-size', `${space.reading}px`)
+  await expect(idle).toHaveCSS('color', await color('--color-text'))
+  await expect(idle).toHaveCSS('min-height', `${space.control}px`)
+  expect(idleBox.tabular).toContain('tabular-nums')
+  // the width of the shared component, 10ch of its own font
+  near(idleBox.input.width, idleBox.answerWidth, 0.5)
+  // the unit is in the reading text and the text colour, centred on the input, `--space-inline`
+  // after it; the text is `--space-inline` above the input
+  expect(idleBox.unit).not.toBeNull()
+  expect(idleBox.unitFontSize).toBe(`${space.reading}px`)
+  expect(idleBox.unitColor).toBe(await color('--color-text'))
+  const unit = idleBox.unit!
+  near(unit.y + unit.height / 2, idleBox.input.y + idleBox.input.height / 2, 1)
+  near(unit.x - right(idleBox.input), space.inline, 0.5)
+  near(idleBox.input.y - bottom(idleBox.label), space.inline, 0.5)
+  // the questions are `--space-section` apart
+  near(idleBox.label.y - bottom(typedBox.input), space.section, 0.5)
+
+  // and the typed value is plain text: the border, the fill and the text colour of an idle
+  // input, no mark of any kind in the View
+  await expect(inputs.nth(0)).toHaveValue('42')
+  for (const property of [
+    'border-top-color',
+    'background-color',
+    'color',
+    'border-top-width',
+  ]) {
+    expect(
+      await inputs
+        .nth(0)
+        .evaluate(
+          (el, p) => getComputedStyle(el).getPropertyValue(p),
+          property,
+        ),
+    ).toBe(
+      await idle.evaluate(
+        (el, p) => getComputedStyle(el).getPropertyValue(p),
+        property,
+      ),
+    )
+  }
+  await expect(inputs.nth(0)).not.toHaveAttribute('aria-invalid', /.*/)
+  await expect(
+    view.locator('svg, [role="img"], [role="status"], [role="alert"], button'),
+  ).toHaveCount(0)
+
+  // when one input is hovered, its border is the muted text colour and the other stays
+  await idle.hover()
+  await expect(idle).toHaveCSS(
+    'border-top-color',
+    await color('--color-text-muted'),
+  )
+  await expect(inputs.nth(0)).toHaveCSS('border-top-color', border)
+  await page.mouse.move(0, 0)
+  await expect(idle).toHaveCSS('border-top-color', border)
+
+  // when the first input is focused with the keyboard, its ring is 2px with an offset of 2px,
+  // complete, and 4px short of the unit and of the text, and touches no other box
+  const input = inputs.nth(0)
+  const labels = view.locator('label')
+  const units = view.locator('label + div > span')
+  const { ring, others } = await ringOf(input, [
+    units.nth(0),
+    labels.nth(0),
+    inputs.nth(1),
+    labels.nth(1),
+    units.nth(1),
+  ])
+  expect(ring.style).toBe('solid')
+  await expect(input).toHaveCSS('outline-width', '2px')
+  await expect(input).toHaveCSS('outline-offset', '2px')
+  await expect(input).toHaveCSS(
+    'outline-color',
+    await color('--color-focus-ring'),
+  )
+  const [unitBox, labelBox, ...rest] = others
+  near(unitBox.x - right(ring), 4, 0.5)
+  near(ring.y - bottom(labelBox), 4, 0.5)
+  for (const other of [unitBox, labelBox, ...rest])
+    expect(touches(ring, other), JSON.stringify(other)).toBe(false)
+  expect(typedBox.unit).not.toBeNull()
+  // no ancestor clips the ring
+  const clipped = await input.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const grow =
+      parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+    const r = el.getBoundingClientRect()
+    const clips: string[] = []
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const cs = getComputedStyle(p)
+      if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue
+      const b = p.getBoundingClientRect()
+      if (
+        r.left - grow < b.left - 0.5 ||
+        r.right + grow > b.right + 0.5 ||
+        r.top - grow < b.top - 0.5 ||
+        r.bottom + grow > b.bottom + 0.5
+      )
+        clips.push(p.tagName)
+    }
+    return clips
+  })
+  expect(clipped).toEqual([])
+})
+
+// ---- The widths of the View (R3-S6) ----
+
+const longWord = 'a'.repeat(100)
+const widthText = [
+  `First line ${longWord} end`,
+  ...Array.from(
+    { length: 4 },
+    (_, at) => `Line ${at + 2} ${'word '.repeat(19)}`,
+  ),
+]
+  .join('\n')
+  .slice(0, 500)
+  .padEnd(500, 'x')
+const unitW = 'W'.repeat(20)
+const widthItem = {
+  questions: [
+    { text: widthText, answer: '1', tolerance: '0', unit: 'km/h' },
+    { text: 'How much power?', answer: '2', tolerance: '0', unit: unitW },
+  ],
+}
+
+const widthRuns = [
+  { name: 'at 360', width: 360, desktop: false, where: 'editor' },
+  {
+    name: 'at 1280 in the single-column editor',
+    width: 1280,
+    desktop: true,
+    where: 'editor',
+  },
+  {
+    name: 'at 1600 in the two-column editor',
+    width: 1600,
+    desktop: true,
+    where: 'editor',
+  },
+  {
+    name: 'on the lesson preview page at 1280',
+    width: 1280,
+    desktop: true,
+    where: 'page',
+  },
+] as const
+
+for (const run of widthRuns) {
+  test(`[web-item-numeric/R3-S6] The input is a short field, the unit wraps under it when it does not fit, long text wraps ${run.name}`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    test.skip(
+      run.desktop === phone,
+      run.desktop ? 'a desktop run' : 'a phone run',
+    )
+    expect(widthText).toHaveLength(500)
+    // given two questions: a text of 500 characters with line breaks and a word of 100 letters
+    // with the unit "km/h", and a short text with a unit of 20 "W"
+    const lesson = await setup(page, playwright, baseURL, 'en', run.width)
+    const item = await post(page, lesson.itemsPath, {
+      type: 'numeric',
+      payload: widthItem,
+    })
+    let scope: Locator | Page
+    if (run.where === 'editor') {
+      await lesson.open(`?item=${item.id}`)
+      scope = previewOf(page)
+    } else {
+      await page.goto(lessonPreview(lesson))
+      scope = page
+    }
+    const inputs = scope.getByRole('textbox')
+    await expect(inputs).toHaveCount(2)
+    await settle(page)
+    const inline = await px(page, '--space-inline')
+    const section = await px(page, '--space-section')
+    const control = await px(page, '--control-height')
+
+    // when the View is shown and the input of the last question is focused
+    await inputs.nth(1).focus()
+    await expect(inputs.nth(1)).toBeFocused()
+    await scrollSettled(page)
+    const first = await readQuestion(inputs.nth(0))
+    const second = await readQuestion(inputs.nth(1))
+    const view = await inputs.nth(0).evaluate((el) => {
+      const root = el.closest('label + div')!.parentElement!.parentElement!
+      const r = root.getBoundingClientRect()
+      return {
+        x: r.x,
+        width: r.width,
+        overflow: root.scrollWidth - root.clientWidth,
+      }
+    })
+    const label = await inputs.nth(0).evaluate((el, word) => {
+      const label = (el as HTMLInputElement).labels![0]
+      const lines = (node: Node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        return new Set(
+          [...range.getClientRects()].map((r) => Math.round(r.top)),
+        ).size
+      }
+      const at = (label.textContent ?? '').indexOf(word)
+      const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT)
+      const node = walker.nextNode()!
+      const range = document.createRange()
+      range.setStart(node, at)
+      range.setEnd(node, at + word.length)
+      const style = getComputedStyle(label)
+      return {
+        lines: lines(label),
+        wordLines: new Set(
+          [...range.getClientRects()].map((r) => Math.round(r.top)),
+        ).size,
+        overflow: label.scrollWidth - label.clientWidth,
+        clipped: label.scrollHeight - label.clientHeight,
+        clamp: style.webkitLineClamp,
+        whiteSpace: style.whiteSpace,
+        height: label.getBoundingClientRect().height,
+      }
+    }, longWord)
+
+    // then in every run the input has the width of the shared component, never wider than its
+    // row, at least a control high, left-aligned, and "km/h" stands beside it `--space-inline`
+    // away on the same line
+    for (const question of [first, second]) {
+      near(
+        question.input.width,
+        Math.min(question.answerWidth, question.row.width),
+        0.5,
+      )
+      expect(question.input.height).toBeGreaterThanOrEqual(control - 0.5)
+      near(question.input.x, question.row.x, 0.5)
+    }
+    const km = first.unit!
+    expect(first.unitText).toBe('km/h')
+    near(km.y + km.height / 2, first.input.y + first.input.height / 2, 1)
+    near(km.x - right(first.input), inline, 0.5)
+
+    // and the unit of 20 "W" is beside the input when the input, the gap and the unit fit in
+    // the row, and otherwise under the input's start edge, `--space-inline` below it
+    const unit = second.unit!
+    const needed = second.input.width + inline + second.unitNatural!
+    const fits = needed <= second.row.width
+    if (fits) {
+      near(unit.x - right(second.input), inline, 0.5)
+      near(
+        unit.y + unit.height / 2,
+        second.input.y + second.input.height / 2,
+        1,
+      )
+    } else {
+      near(unit.x, second.input.x, 0.5)
+      near(unit.y - bottom(second.input), inline, 0.5)
+      expect(right(unit)).toBeLessThanOrEqual(right(second.row) + 0.5)
+    }
+
+    // and the question text wraps anywhere and is never clamped, the word of 100 letters wraps
+    // inside the block, nothing scrolls sideways, the questions are `--space-section` apart
+    expect(label.whiteSpace).toBe('pre-wrap')
+    expect(['none', '']).toContain(label.clamp)
+    expect(label.lines).toBeGreaterThanOrEqual(6)
+    expect(label.wordLines).toBeGreaterThanOrEqual(2)
+    expect(label.height).toBeGreaterThan(first.lineHeight * 5.5)
+    expect(label.overflow).toBeLessThanOrEqual(0)
+    expect(label.clipped).toBeLessThanOrEqual(0)
+    expect(right(first.label)).toBeLessThanOrEqual(view.x + view.width + 0.5)
+    expect(view.overflow).toBeLessThanOrEqual(0)
+    near(second.label.y - bottom(first.row), section, 0.5)
+    await noSideScroll(page)
+
+    // and the focused input is not hidden by the sticky footer or the tab bar
+    if (run.where === 'editor') await expectClear(page, inputs.nth(1))
+    else expect(await notHidden(inputs.nth(1))).toBe(true)
+  })
+}
+
+// ---- The row of the outline and the picker (R4-S4) ----
+
+const rowRuns = [
+  {
+    lang: 'en' as const,
+    short: 'Value',
+    question:
+      'A train covers 120 km in 2 hours. How fast is it, in kilometres per hour, if it never stops on the way?',
+    theory: 'Hello, my name is Anna.',
+    heading: 'Number answer',
+  },
+  {
+    lang: 'ru' as const,
+    short: 'Число',
+    question:
+      'Поезд проходит 120 км за 2 часа. Какая у него скорость в километрах в час, если он нигде не останавливается?',
+    theory: 'Привет, меня зовут Анна.',
+    heading: 'Числовой ответ',
+  },
+]
+
+for (const run of rowRuns) {
+  test(`[web-item-numeric/R4-S4] The row shows the icon, the short name and the wrapped question, the picker the new entry (${run.lang})`, async ({
+    page,
+    playwright,
+    baseURL,
+  }) => {
+    const text = copy(run.lang).items
+    // given a part with a theory item and a numeric item with a long first question
+    const lesson = await setup(page, playwright, baseURL, run.lang)
+    await post(page, lesson.itemsPath, {
+      type: 'theory',
+      payload: { text: run.theory },
+    })
+    const item = await post(page, lesson.itemsPath, {
+      type: 'numeric',
+      payload: {
+        questions: [{ text: run.question, answer: '60', tolerance: '0' }],
+      },
+    })
+
+    // when the teacher opens the lesson page and the picker
+    await lesson.open()
+    await page.getByRole('button', { name: text.add }).first().click()
+    const picker = page.getByRole('list', { name: text.picker.label })
+    const groups = await picker.locator(':scope > *').allTextContents()
+    const at = (heading: string) =>
+      groups.findIndex((group) => group.startsWith(heading))
+
+    // then the picker shows the group "Questions" with "Multiple choice" and then "Number
+    // answer" (strong, with its muted line), before "Order and match"
+    expect(at(text.groups.questions)).toBeGreaterThanOrEqual(0)
+    expect(at(text.groups.orderMatch)).toBeGreaterThan(
+      at(text.groups.questions),
+    )
+    const group = picker
+      .locator(':scope > *')
+      .filter({ hasText: text.groups.questions })
+    await expect(group).toHaveCount(1)
+    await expect(
+      group.getByText(text.groups.questions, { exact: true }),
+    ).toBeVisible()
+    const entries = group.getByRole('button')
+    await expect(entries).toHaveCount(2)
+    await expect(entries.nth(0)).toContainText(text.types.test.full)
+    await expect(entries.nth(1)).toContainText(text.types.numeric.full)
+    await expect(entries.nth(1)).toContainText(text.types.numeric.description)
+    await expect(
+      entries.nth(1).getByText(text.types.numeric.full, { exact: true }),
+    ).toHaveCSS('font-weight', '600')
+    await expect(
+      entries.nth(1).getByText(text.types.numeric.description, { exact: true }),
+    ).toHaveCSS(
+      'color',
+      await resolved(page, 'color', 'var(--color-text-muted)'),
+    )
+
+    // when the page is shown again and the row is read
+    await lesson.open()
+    const list = page.getByRole('list', {
+      name: text.listLabel.replace('{{title}}', 'Vocabulary'),
+    })
+    const row = list.getByRole('button', {
+      name: `${run.short}, ${run.question}`,
+      exact: true,
+    })
+    await expect(row).toBeVisible()
+
+    // then the row has the icon, the short name which fits its column without a break, and the
+    // whole question wrapped on as many lines as it needs and never clamped
+    const measured = await row.evaluate((el) => {
+      const [icon, type, textBox] = [...el.children] as HTMLElement[]
+      const line = parseFloat(getComputedStyle(textBox).lineHeight)
+      const range = document.createRange()
+      range.selectNodeContents(type)
+      const probe = document.createElement('span')
+      probe.style.width = 'var(--type-label-width)'
+      el.append(probe)
+      const column = probe.getBoundingClientRect().width
+      probe.remove()
+      return {
+        icon: icon.querySelector('svg') !== null,
+        short: type.textContent,
+        lines: new Set(
+          [...range.getClientRects()].map((r) => Math.round(r.top)),
+        ).size,
+        typeFits: type.scrollWidth <= type.getBoundingClientRect().width + 0.5,
+        typeWidth: type.getBoundingClientRect().width,
+        column,
+        text: textBox.textContent,
+        textLines: textBox.getBoundingClientRect().height / line,
+        clamp: getComputedStyle(textBox).webkitLineClamp,
+        clipped: textBox.scrollHeight - textBox.clientHeight,
+        rowClipped: el.scrollWidth - el.clientWidth,
+      }
+    })
+    expect(measured.icon).toBe(true)
+    expect(measured.short).toBe(run.short)
+    expect(measured.lines).toBe(1)
+    expect(measured.typeFits).toBe(true)
+    expect(measured.typeWidth).toBeCloseTo(measured.column, 0)
+    expect(measured.text).toBe(run.question)
+    expect(measured.textLines).toBeGreaterThan(phone ? 2.5 : 1.5)
+    expect(['none', '']).toContain(measured.clamp)
+    expect(measured.clipped).toBeLessThanOrEqual(0)
+    expect(measured.rowClipped).toBeLessThanOrEqual(0)
+
+    // and the page has no side scroll, the chosen row is marked as the others are, and the
+    // editor heading is the full name
+    await noSideScroll(page)
+    await row.click()
+    await expect(page).toHaveURL(new RegExp(`\\?item=${item.id}$`))
+    if (!phone) {
+      await expect(row).toHaveAttribute('aria-current', 'true')
+      await expect(list.getByRole('button').first()).not.toHaveAttribute(
+        'aria-current',
+        /.*/,
+      )
+    }
+    await expect(
+      pane(page, run.lang).getByRole('heading', {
+        level: 2,
+        name: run.heading,
+      }),
+    ).toBeVisible()
+    await noSideScroll(page)
+  })
+}
+
+// ---- The lesson preview page (R4-S5) ----
+
+test('[web-item-numeric/R4-S5] The lesson preview page shows the questions and sends nothing', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a lesson with a numeric item of two questions (the first with a unit), a theory item
+  // and a log of every request
+  const lesson = await setup(page, playwright, baseURL)
+  await post(page, lesson.itemsPath, {
+    type: 'theory',
+    payload: { text: 'Say hello.' },
+  })
+  await post(page, lesson.itemsPath, {
+    type: 'numeric',
+    title: 'Quick check',
+    payload: {
+      questions: [
+        {
+          text: 'How fast is the train?',
+          answer: '60.125',
+          tolerance: '0.375',
+          unit: 'km/h',
+        },
+        { text: 'Freezing point?', answer: '-0.5', tolerance: '0.25' },
+      ],
+    },
+  })
+
+  // when the page is shown and the teacher types a value into each input and changes it
+  await page.goto(lessonPreview(lesson))
+  const inputs = page.getByRole('textbox')
+  await expect(inputs).toHaveCount(2)
+  await settle(page)
+  const sent = recordRequests(page)
+
+  // then the item shows its title, each question as a label with an input in the reading
+  // column, in the stored order, the unit after the input where there is one
+  await expect(page.getByRole('heading', { name: 'Quick check' })).toBeVisible()
+  const labels = page.locator('label')
+  await expect(labels).toHaveText(['How fast is the train?', 'Freezing point?'])
+  await expect(inputs.nth(0)).toHaveAccessibleName(
+    'How fast is the train? km/h',
+  )
+  await expect(inputs.nth(1)).toHaveAccessibleName('Freezing point?')
+  await expect(page.getByText('km/h', { exact: true })).toHaveCount(1)
+  const first = await readQuestion(inputs.nth(0))
+  const second = await readQuestion(inputs.nth(1))
+  expect(first.unit).not.toBeNull()
+  expect(first.unit!.x).toBeGreaterThan(right(first.input))
+  expect(second.unit).toBeNull()
+  const reading = parseFloat(
+    await resolved(page, 'width', 'var(--reading-width)'),
+  )
+  expect(first.row.width).toBeLessThanOrEqual(reading + 0.5)
+  expect(bottom(first.row)).toBeLessThan(second.label.y)
+  await noSideScroll(page)
+  await inputs.nth(0).fill('59')
+  await inputs.nth(0).fill('61,5')
+  await inputs.nth(1).fill('-0.5')
+  await expect(inputs.nth(0)).toHaveValue('61,5')
+  await expect(inputs.nth(1)).toHaveValue('-0.5')
+
+  // and no request was sent, nothing is announced, there is no form and no button of the item,
+  // and the DOM holds no answer, tolerance or `data-*`
+  await settle(page)
+  expect(sent.map((request) => request.url())).toEqual([])
+  const view = labels.first().locator('xpath=../..')
+  await expect(
+    view.locator('[role="status"], [role="alert"], [aria-live]'),
+  ).toHaveCount(0)
+  await expect(page.locator('form')).toHaveCount(0)
+  await expect(view.locator('button, form')).toHaveCount(0)
+  const dom = await view.evaluate((root) => {
+    const all = [root, ...root.querySelectorAll('*')]
+    return {
+      data: all.some((el) =>
+        el
+          .getAttributeNames()
+          .some((attribute) => attribute.startsWith('data-')),
+      ),
+      html: root.outerHTML,
+    }
+  })
+  expect(dom.data).toBe(false)
+  for (const secret of ['60.125', '0.375', '0.25', 'answer', 'tolerance'])
+    expect(dom.html).not.toContain(secret)
 })
