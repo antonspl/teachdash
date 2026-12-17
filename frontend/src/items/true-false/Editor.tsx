@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { jsonEqual } from '../../pages/useItemDraft'
 import { Button } from '../../ui/Button'
 import { Choice } from '../../ui/Choice'
-import fieldStyles from '../../ui/Field.module.css'
 import { FieldErrors } from '../../ui/FieldErrors'
 import { LiveStatus } from '../../ui/LiveStatus'
 import { TextArea } from '../../ui/TextArea'
@@ -451,7 +450,7 @@ export function TrueFalseEditor({
                   >
                     <legend id={legendId} className={styles.answerLegend}>
                       {t('items.trueFalse.answerLegend')}
-                      <span className={fieldStyles.visuallyHidden}>,</span>
+                      <span className={styles.answerComma}>,</span>
                     </legend>
                     <div className={styles.answerBody}>
                       <div className={styles.radios}>

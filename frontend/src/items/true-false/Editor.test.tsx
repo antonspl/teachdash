@@ -399,7 +399,7 @@ test.each([
     expect(legend.firstChild!.textContent).toBe(names.legend)
     const comma = legend.querySelector('span')!
     expect(comma.textContent).toBe(',')
-    expect(comma.className).toContain(fieldStyles.visuallyHidden)
+    expect(comma.className).toContain(styles.answerComma)
     expect(legend.textContent).toBe(`${names.legend},`)
     expect(legend.className).toContain(styles.answerLegend)
     const heading = inner(1).querySelector('h3')!
