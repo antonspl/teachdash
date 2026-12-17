@@ -220,3 +220,14 @@
 .messages:empty {
   display: none;
 }
+
+/* The first message under a text area is what a failed Save scrolls to (`showBanner`-like, in
+   `EditorPane`, `scrollIntoView` nearest): WebKit puts it near the top of the window, which
+   would cut the text area above it. Its scroll margin is the text area's own height (three
+   rows, its padding and borders) and the gap, so the text area stays whole above the message. */
+.entry ul > li:first-child {
+  scroll-margin-block-start: calc(
+    3 * var(--text-base) * var(--line-height) + 2 * var(--space-inline) + 2 *
+      var(--border-width) + var(--space-adjacent)
+  );
+}

@@ -284,6 +284,18 @@ export function ReorderEditor({
     }),
     [],
   )
+  // A marked hint input that takes the focus (the Save check or a 400 puts it there) is in the
+  // window, so the browser may scroll nothing, with its message under the sticky footer (WebKit
+  // ignores the scroll padding then). The text areas have the shared list of messages that the
+  // pane scrolls to; the hint input has one line, so its line is brought clear the same way.
+  const revealMessage = (target: EventTarget) => {
+    if (!(target instanceof HTMLInputElement)) return
+    if (target.getAttribute('aria-invalid') !== 'true') return
+    const id = (target.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .find((each) => each.endsWith('-error'))
+    document.getElementById(id ?? '')?.scrollIntoView?.({ block: 'nearest' })
+  }
   const register = (name: string) => (element: HTMLElement | null) => {
     if (element === null) controls.current.delete(name)
     else controls.current.set(name, element)
@@ -446,7 +458,11 @@ export function ReorderEditor({
             <p className={styles.hint}>{doesNotFitText(flaggedNumbers)}</p>
           ) : null}
         </div>
-        <ol ref={listRef} className={styles.entries}>
+        <ol
+          ref={listRef}
+          className={styles.entries}
+          onFocus={(event) => revealMessage(event.target)}
+        >
           {rows.map((row, index) => {
             const number = format.format(index + 1)
             const heading = t('items.reorder.entryHeading', { number })
