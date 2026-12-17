@@ -42,7 +42,7 @@ class MailNotConfiguredTest extends MailTest {
 		JobRows.Row job = jobs.get(0);
 		assertEquals("failed", job.status());
 		assertEquals(1, job.attempts());
-		assertEquals("MailNotConfiguredException", job.lastError());
+		assertEquals("MAIL_NOT_CONFIGURED", job.lastError());
 		assertNotNull(job.finishedAt());
 		assertEquals(0, sender.calls());
 		assertTrue(sender.sent().isEmpty());

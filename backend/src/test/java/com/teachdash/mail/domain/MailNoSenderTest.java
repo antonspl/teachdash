@@ -29,7 +29,7 @@ class MailNoSenderTest extends MailTest {
 		List<JobRows.Row> jobs = jobsFor(to);
 		assertEquals(1, jobs.size());
 		assertEquals("failed", jobs.get(0).status());
-		assertEquals("MailNotConfiguredException", jobs.get(0).lastError());
+		assertEquals("MAIL_NOT_CONFIGURED", jobs.get(0).lastError());
 		assertEquals(0, sender.calls());
 		assertEquals(0, sender.sent().size());
 	}

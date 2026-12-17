@@ -125,7 +125,7 @@ class MailQueueTest extends MailTest {
 		assertEquals("failed", failed.status());
 		assertEquals(5, failed.attempts());
 		assertEquals(5, sender.callsTo(neverWorks));
-		assertNotEquals("MailRejectedException", failed.lastError());
+		assertNotEquals("MAIL_REJECTED", failed.lastError());
 		assertEquals("MailSendException", failed.lastError());
 		assertEquals(0, sender.sentTo(neverWorks).size());
 	}
@@ -149,7 +149,7 @@ class MailQueueTest extends MailTest {
 		JobRows.Row job = jobs.get(0);
 		assertEquals("failed", job.status());
 		assertEquals(1, job.attempts());
-		assertEquals("MailRejectedException", job.lastError());
+		assertEquals("MAIL_REJECTED", job.lastError());
 		assertNotNull(job.finishedAt());
 		assertEquals(1, sender.callsTo(to));
 	}
