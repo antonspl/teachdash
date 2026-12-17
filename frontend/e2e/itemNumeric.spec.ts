@@ -880,6 +880,9 @@ for (const run of layoutRuns) {
         'the add row is clearly wrapped or clearly one row',
       ).toBeGreaterThan(1)
       if (run.width === 1280) expect(rowNeeded).toBeLessThan(rowWidth)
+      // fonts differ by platform: on Linux (CI, the Playwright image) the ru counter wraps at 360
+      if (run.width === 360 && lang === 'ru' && process.platform === 'linux')
+        expect(rowNeeded).toBeGreaterThan(rowWidth)
       if (rowNeeded > rowWidth + 1) {
         expect(counter.y).toBeGreaterThanOrEqual(bottom(add) - 1)
         near(counter.y - bottom(add), space.inline)
