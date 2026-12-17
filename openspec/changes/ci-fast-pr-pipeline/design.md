@@ -15,7 +15,7 @@ See `proposal.md` for the reasons and the decisions (D-a to D-k).
 
 **Docker mirror.** Composite action `.github/actions/docker-mirror/action.yml`: merge `{"registry-mirrors": ["https://mirror.gcr.io"]}` into `/etc/docker/daemon.json` with `jq`, `sudo systemctl restart docker`, then `docker info` must show the mirror. Used by `backend` (Testcontainers `postgres:17-alpine`) and every e2e matrix job (compose images). An image the mirror lacks falls back to Docker Hub. No account, no secret.
 
-**Backend job.** `env: TESTCONTAINERS_RYUK_DISABLED: "true"` on the `backend` job only; `build.gradle.kts` is not touched. Step `Test` keeps `./gradlew cleanTest test`.
+**Backend job.** `env: TESTCONTAINERS_RYUK_DISABLED: "true"` on the `backend` job only; `build.gradle.kts` sets only `maxParallelForks = 2` (C-1). Step `Test` keeps `./gradlew cleanTest test`.
 
 **CI backend image (D-a).** `backend/Dockerfile.ci` copies a jar built on the runner (`./gradlew bootJar -x test` with the Gradle cache) into the JRE image and installs curl with `Acquire::Retries`; `infra/docker-compose.ci.yml` overrides the backend `build` to use it. The e2e jobs run `docker compose -f compose.yaml -f infra/docker-compose.ci.yml up --build --wait`: `compose.yaml` includes the dev override (frontend on 127.0.0.1:8081, login rate limits lifted, mail delivery, `infra/dev.env`), which the e2e suite needs; `infra/docker-compose.yml` alone has required variables and fails. Relative paths in the override resolve against the first `-f` file's directory, so its `build` context is relative to the repo root (`backend`, not `../backend`). The step `Print compose logs` uses the same `-f` list. `backend/Dockerfile` gets only `Acquire::Retries` for apt.
 
