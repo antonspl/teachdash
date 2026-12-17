@@ -204,3 +204,19 @@
 .counter.over {
   color: var(--color-danger-text);
 }
+
+/* The mode group's message under the radios. */
+.messages {
+  margin-block-start: var(--space-adjacent);
+}
+
+/* The Add row with the list-level message and the status under it. */
+.listEnd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
+}
+
+.messages:empty {
+  display: none;
+}

@@ -3,12 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { jsonEqual } from '../../pages/useItemDraft'
 import { Button } from '../../ui/Button'
 import { Choice } from '../../ui/Choice'
+import { FieldErrors } from '../../ui/FieldErrors'
 import { AlertIcon } from '../../ui/icons'
+import { LiveStatus } from '../../ui/LiveStatus'
 import { TextArea } from '../../ui/TextArea'
 import { TextInput } from '../../ui/TextInput'
 import { isBlank } from '../isBlank'
 import { PlainText } from '../PlainText'
-import type { EditorProps } from '../registry'
+import type { EditorProps, PayloadErrors } from '../registry'
 import {
   isMode,
   isOverLength,
@@ -21,6 +23,16 @@ import {
   MODES,
   type Mode,
 } from './limits'
+import {
+  CAUSE_ORDER,
+  causeMessage,
+  causesOf,
+  reorderErrors,
+  reorderMessages,
+  type Cause,
+  type Message,
+  type Snapshot,
+} from './messages'
 import { RemoveEntryDialog } from './RemoveEntryDialog'
 import { joinUnits, splitUnits } from './split'
 import styles from './Editor.module.css'
@@ -101,6 +113,65 @@ const withIds = (
 // The control that takes the focus after the next render, by part and id.
 const key = (part: string, id: number) => `${part}:${id}`
 
+// What the check and the mapper read: the rows by id with the units they emit.
+const snapshotOf = (mode: Mode, rows: readonly Row[]): Snapshot => ({
+  mode,
+  entries: rows.map(({ id, units }) => ({ id, units })),
+})
+
+// The entries (by id) that show lines about their units, with the causes they show (D19): a
+// cause is dropped, for good, the moment it no longer holds, and nothing is ever added by typing.
+type Flags = ReadonlyMap<number, ReadonlySet<Cause>>
+const NO_FLAGS: Flags = new Map()
+
+// The causes that make an entry "not fit the mode" (the line under the mode group, D21).
+const doesNotFit = (set: ReadonlySet<Cause> | undefined) =>
+  set !== undefined && (set.has('tooMany') || set.has('unitOver'))
+
+// The flags with every cause that no longer holds for the rows and the mode dropped, and every
+// entry that is gone.
+function prune(flags: Flags, rows: readonly Row[], mode: Mode): Flags {
+  let next: Map<number, ReadonlySet<Cause>> | undefined
+  for (const [id, set] of flags) {
+    const row = rows.find((each) => each.id === id)
+    const holds = row === undefined ? undefined : causesOf(row.units, mode)
+    const kept = [...set].filter((cause) => holds?.has(cause))
+    if (kept.length === set.size) continue
+    next ??= new Map(flags)
+    if (kept.length === 0) next.delete(id)
+    else next.set(id, new Set(kept))
+  }
+  return next ?? flags
+}
+
+function withCauses(
+  flags: Flags,
+  added: ReadonlyMap<number, ReadonlySet<Cause>>,
+): Flags {
+  if (added.size === 0) return flags
+  const next = new Map(flags)
+  for (const [id, set] of added) {
+    next.set(id, new Set([...(next.get(id) ?? []), ...set]))
+  }
+  return next
+}
+
+// What the errors of the last Save or 400 left that is not re-checked while typing: the line of
+// an entry's text area whose cause the snapshot did not hold or that has a generic code, the
+// lines under the hint inputs and the mode group, and the lines under the Add row.
+type Fixed = {
+  text: ReadonlyMap<number, Message>
+  hint: ReadonlyMap<number, Message>
+  mode: Message | undefined
+  list: readonly Message[]
+}
+const NO_FIXED: Fixed = {
+  text: new Map(),
+  hint: new Map(),
+  mode: undefined,
+  list: [],
+}
+
 // The reorder Editor (web-item-reorder R2): the mode, 1 to 25 entries of a text that is split
 // into units by the mode and shown as chips with a count, an optional hint, "Up", "Down" and
 // "Remove entry" behind a dialog. It holds the rows itself, each with a local id and the typed
@@ -109,12 +180,16 @@ const key = (part: string, id: number) => `${part}:${id}`
 export function ReorderEditor({
   payload,
   onChange,
+  errors,
   lang,
+  registerCheck,
 }: EditorProps<ReorderPayload>) {
   const { t, i18n } = useTranslation()
   const base = useId()
   const hintId = `${base}-hint`
   const modeHintId = `${base}-mode-hint`
+  const modeErrorId = `${base}-mode-error`
+  const listId = `${base}-list`
   const [mode, setModeState] = useState<Mode>(() => plainFrom(payload).mode)
   const [rows, setRows] = useState(() =>
     withIds(plainFrom(payload).entries, plainFrom(payload).mode),
@@ -123,15 +198,71 @@ export function ReorderEditor({
     id: number
     opener: HTMLElement | null
   } | null>(null)
+  const [flags, setFlags] = useState<Flags>(NO_FLAGS)
+  const [fixed, setFixed] = useState<Fixed>(NO_FIXED)
+  // The hidden status (D5, D21): written once by a mode change that leaves an entry not fitting.
+  const [status, setStatus] = useState('')
+  const [seenErrors, setSeenErrors] = useState<PayloadErrors | undefined>(
+    undefined,
+  )
+  // The mode and rows as the rest of this render sees them (a resync below replaces them).
+  let currentMode = mode
+  let currentRows = rows
+  let currentFlags = flags
   // Resync during the render, as React advises for state derived from a prop: the rows are
   // compared with the payload as they would read it, so a stored payload whose units the
   // splitter cuts differently does not loop and does not rewrite the entries.
   const derived = plainFrom(payload)
   if (!jsonEqual(emit(derived.mode, derived.entries), emit(mode, rows))) {
-    setModeState(derived.mode)
-    setRows(withIds(derived.entries, derived.mode, rows))
+    currentMode = derived.mode
+    currentRows = withIds(derived.entries, derived.mode, rows)
+    setModeState(currentMode)
+    setRows(currentRows)
+    // the flags, the lines and the status belonged to the old rows
+    currentFlags = NO_FLAGS
+    if (flags.size > 0) setFlags(NO_FLAGS)
+    if (fixed !== NO_FIXED) setFixed(NO_FIXED)
+    if (status !== '') setStatus('')
     // ids are reused by position, so a dialog opened over the old rows must not outlive them
     if (removing !== null) setRemoving(null)
+  }
+
+  const latest = useRef<Snapshot>({ mode, entries: [] })
+  const snapshot = useRef<Snapshot | undefined>(undefined)
+  useEffect(() => {
+    latest.current = snapshotOf(currentMode, currentRows)
+  })
+  useEffect(() => {
+    registerCheck(() => {
+      snapshot.current = latest.current
+      return reorderErrors(latest.current)
+    })
+    return () => registerCheck(null)
+  }, [registerCheck])
+  // New errors (a Save press sends `{}` first): the lines of the last ones go, and what they
+  // place is built once, from the snapshot of the Save press, by row id (R2-S32). An entry that
+  // shows a line about its units is flagged, so the line follows the typing (D19).
+  if (errors !== seenErrors) {
+    setSeenErrors(errors)
+    if (Object.keys(errors).length === 0) {
+      if (fixed !== NO_FIXED) setFixed(NO_FIXED)
+    } else {
+      // eslint-disable-next-line react-hooks/refs -- the Save press's snapshot, read when the errors arrive
+      const saved = snapshot.current ?? snapshotOf(currentMode, currentRows)
+      const placed = reorderMessages(errors, saved)
+      setFixed({
+        text: placed.fixed,
+        hint: placed.hint,
+        mode: placed.mode,
+        list: placed.list,
+      })
+      currentFlags = prune(
+        withCauses(currentFlags, placed.causes),
+        currentRows,
+        currentMode,
+      )
+      setFlags(currentFlags)
+    }
   }
 
   const controls = useRef(new Map<string, HTMLElement>())
@@ -160,14 +291,40 @@ export function ReorderEditor({
 
   const format = new Intl.NumberFormat(i18n.language)
 
+  // Said by the hidden status; the same text twice in a row would change nothing in the region
+  // and stay silent: the repeat takes a trailing no-break space, which the region reads as a
+  // change.
+  const announce = (message: string) =>
+    setStatus((before) => (before === message ? `${message}\u00a0` : message))
+
+  // The names of some entries in one sentence, the numbers ascending: "Entry 3 does not fit this
+  // mode.", "Entries 3 and 7 ...", "Entries 3, 7 and 12 ..." (D21).
+  function doesNotFitText(numbers: readonly number[]) {
+    const named = numbers.map((number) => format.format(number))
+    const last = named[named.length - 1]
+    const list =
+      named.length === 1
+        ? last
+        : `${named.slice(0, -1).join(', ')} ${t('items.reorder.modeFlag.and')} ${last}`
+    return t(
+      named.length === 1
+        ? 'items.reorder.modeFlag.one'
+        : 'items.reorder.modeFlag.other',
+      { numbers: list },
+    )
+  }
+
+  // Every change goes through here: the flags lose the causes that no longer hold.
   function change(
     next: Row[],
     nextMode: Mode = mode,
     focus: string | null = null,
+    nextFlags: Flags = flags,
   ) {
     focusNext.current = focus
     setRows(next)
     setModeState(nextMode)
+    setFlags(prune(nextFlags, next, nextMode))
     onChange(emit(nextMode, next))
   }
 
@@ -175,12 +332,29 @@ export function ReorderEditor({
     change(rows.map((row) => (row.id === id ? edit(row) : row)))
   }
 
+  // Every entry is re-cut from its text by the new mode; the text is never changed. An entry that
+  // now has a unit over the limit or more than 25 units is flagged (and none loses a line whose
+  // cause remains: `change` drops only the causes that are gone), the line under the mode group
+  // follows, and one status names the entries, written only when there is one (D5, D21).
   function setMode(next: Mode) {
     if (next === mode) return
-    change(
-      rows.map((row) => ({ ...row, units: splitUnits(row.text, next) })),
-      next,
-    )
+    const cut = rows.map((row) => ({
+      ...row,
+      units: splitUnits(row.text, next),
+    }))
+    const added = new Map<number, ReadonlySet<Cause>>()
+    const numbers: number[] = []
+    cut.forEach((row, at) => {
+      const causes = causesOf(row.units, next)
+      const over = (['tooMany', 'unitOver'] as const).filter((cause) =>
+        causes.has(cause),
+      )
+      if (over.length === 0) return
+      added.set(row.id, new Set(over))
+      numbers.push(at + 1)
+    })
+    change(cut, next, null, withCauses(flags, added))
+    if (numbers.length > 0) announce(doesNotFitText(numbers))
   }
 
   function addEntry() {
@@ -209,6 +383,19 @@ export function ReorderEditor({
     change(next, mode, key(target, rows[index].id))
   }
 
+  // The text of a message; a generic one whose code the bundle does not know shows nothing, so
+  // the footer banner says it.
+  const text = (message: Message | undefined) =>
+    message === undefined ||
+    (message.key.startsWith('fieldErrors.') && !i18n.exists(message.key))
+      ? undefined
+      : t(message.key, message.values)
+  const modeLine = text(fixed.mode)
+  const listLines = fixed.list.flatMap((message) => text(message) ?? [])
+  const flaggedNumbers = rows.flatMap((row, at) =>
+    doesNotFit(flags.get(row.id)) ? [at + 1] : [],
+  )
+
   const total = rows.reduce((sum, row) => sum + row.units.length, 0)
   const removingAt =
     removing === null ? -1 : rows.findIndex((row) => row.id === removing.id)
@@ -227,12 +414,14 @@ export function ReorderEditor({
               {t('items.reorder.mode.legend')}
             </legend>
             <div className={styles.radios}>
-              {MODES.map((each) => (
+              {MODES.map((each, at) => (
                 <Choice
                   key={each}
                   type="radio"
                   name={`${base}-mode`}
                   checked={mode === each}
+                  describedBy={modeLine === undefined ? undefined : modeErrorId}
+                  invalid={modeLine !== undefined && at === 0}
                   onChange={(on) => {
                     if (on) setMode(each)
                   }}
@@ -241,12 +430,21 @@ export function ReorderEditor({
                 </Choice>
               ))}
             </div>
+            <div className={styles.messages}>
+              <FieldErrors
+                id={modeErrorId}
+                messages={modeLine === undefined ? [] : [modeLine]}
+              />
+            </div>
           </fieldset>
           <p id={modeHintId} className={styles.hint}>
             {t(`items.reorder.mode.hint.${mode}`, {
               max: MAX_UNIT_LENGTH[mode],
             })}
           </p>
+          {flaggedNumbers.length > 0 ? (
+            <p className={styles.hint}>{doesNotFitText(flaggedNumbers)}</p>
+          ) : null}
         </div>
         <ol ref={listRef} className={styles.entries}>
           {rows.map((row, index) => {
@@ -254,6 +452,19 @@ export function ReorderEditor({
             const heading = t('items.reorder.entryHeading', { number })
             const headingId = `${base}-h-${row.id}`
             const tooMany = row.units.length > MAX_UNITS
+            const linesId = `${base}-e-${row.id}`
+            // the lines about the units, derived from the current units while the entry shows
+            // them (the count line before the unit line), then the fixed one
+            const fixedText = text(fixed.text.get(row.id))
+            const fixedLine = fixedText === undefined ? [] : [fixedText]
+            const shownCauses = flags.get(row.id)
+            const lines = [
+              ...CAUSE_ORDER.filter((cause) => shownCauses?.has(cause)).map(
+                (cause) => text(causeMessage(cause, row.units, mode)) ?? '',
+              ),
+              ...fixedLine,
+            ]
+            const hintLine = text(fixed.hint.get(row.id))
             return (
               <li key={row.id} className={styles.entry}>
                 <div
@@ -310,6 +521,8 @@ export function ReorderEditor({
                     value={row.text}
                     lang={contentLang}
                     textareaRef={register(key('text', row.id))}
+                    invalid={lines.length > 0}
+                    describedBy={lines.length > 0 ? linesId : undefined}
                     onChange={(value) =>
                       editRow(row.id, (each) => ({
                         ...each,
@@ -317,7 +530,9 @@ export function ReorderEditor({
                         units: splitUnits(value, mode),
                       }))
                     }
-                  />
+                  >
+                    <FieldErrors id={linesId} messages={lines} />
+                  </TextArea>
                   <div className={styles.units}>
                     {row.units.length > 0 ? (
                       <ol
@@ -363,6 +578,7 @@ export function ReorderEditor({
                     })}
                     value={row.hint}
                     lang={contentLang}
+                    error={hintLine}
                     onChange={(value) =>
                       editRow(row.id, (each) => ({ ...each, hint: value }))
                     }
@@ -372,30 +588,34 @@ export function ReorderEditor({
             )
           })}
         </ol>
-        <div className={styles.addRow}>
-          <Button
-            variant="quiet"
-            icon="plus"
-            disabled={rows.length >= MAX_ENTRIES}
-            onClick={addEntry}
-          >
-            {t('items.reorder.addEntry')}
-          </Button>
-          <span className={styles.counter}>
-            {t('items.reorder.entryCounter', {
-              count: rows.length,
-              max: MAX_ENTRIES,
-            })}
-          </span>
-          <span
-            className={`${styles.counter} ${total > MAX_TOTAL_UNITS ? styles.over : ''}`}
-          >
-            {total > MAX_TOTAL_UNITS ? <AlertIcon size="small" /> : null}
-            {t('items.reorder.totalCounter', {
-              count: total,
-              max: MAX_TOTAL_UNITS,
-            })}
-          </span>
+        <div className={styles.listEnd}>
+          <div className={styles.addRow}>
+            <Button
+              variant="quiet"
+              icon="plus"
+              disabled={rows.length >= MAX_ENTRIES}
+              onClick={addEntry}
+            >
+              {t('items.reorder.addEntry')}
+            </Button>
+            <span className={styles.counter}>
+              {t('items.reorder.entryCounter', {
+                count: rows.length,
+                max: MAX_ENTRIES,
+              })}
+            </span>
+            <span
+              className={`${styles.counter} ${total > MAX_TOTAL_UNITS ? styles.over : ''}`}
+            >
+              {total > MAX_TOTAL_UNITS ? <AlertIcon size="small" /> : null}
+              {t('items.reorder.totalCounter', {
+                count: total,
+                max: MAX_TOTAL_UNITS,
+              })}
+            </span>
+          </div>
+          <FieldErrors id={listId} messages={listLines} />
+          <LiveStatus message={status} />
         </div>
       </div>
       {removing !== null && removingAt >= 0 ? (

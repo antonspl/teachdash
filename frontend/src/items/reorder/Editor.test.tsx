@@ -8,6 +8,7 @@ import {
   within,
 } from '@testing-library/react'
 import i18next from 'i18next'
+import { useCallback } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../../i18n'
@@ -40,10 +41,31 @@ type Emitted = {
 }
 const emitted: Emitted[] = []
 
+// What the registered check returned at each Save press (`null` for no error), and a switch that
+// lets a Save through whatever the check found (a stubbed 400 for a state the check never lets
+// through, R2-S29 and R2-S30).
+const checks: unknown[] = []
+let passCheck = false
+
 function SpiedEditor(props: EditorProps<ReorderPayload>) {
+  const { registerCheck } = props
+  const spied = useCallback(
+    (check: Parameters<typeof registerCheck>[0]) =>
+      registerCheck(
+        check === null
+          ? null
+          : () => {
+              const found = check()
+              checks.push(found ?? null)
+              return passCheck ? null : found
+            },
+      ),
+    [registerCheck],
+  )
   return (
     <ReorderEditor
       {...props}
+      registerCheck={spied}
       onChange={(payload) => {
         emitted.push(payload as Emitted)
         props.onChange(payload)
@@ -76,6 +98,8 @@ beforeEach(async () => {
   window.scrollTo = vi.fn()
   setWide(true)
   emitted.length = 0
+  checks.length = 0
+  passCheck = false
 })
 
 afterEach(async () => {
@@ -1018,10 +1042,11 @@ test('[web-item-reorder/R2-S23] The entries keep the typed text, the caret and t
     payloadOf('words', e(['First', 'one']), e(['Second', 'two'])),
     { [patch]: savesAs },
   )
-  typeText(1, 'First onee')
+  typeText(1, 'First\nonee')
+  typeText(2, 'Second\ntwo')
   const field = area(1)
   field.focus()
-  typeText(1, 'Fixrst onee')
+  typeText(1, 'Fixrst\nonee')
   field.setSelectionRange(2, 2)
   expect(area(1)).toBe(field)
   expect(document.activeElement).toBe(field)
@@ -1035,7 +1060,7 @@ test('[web-item-reorder/R2-S23] The entries keep the typed text, the caret and t
   )
   expect(writes()).toEqual([patch])
   expect(area(1)).toBe(field)
-  expect(field.value).toBe('Fixrst onee')
+  expect(field.value).toBe('Fixrst\nonee')
   expect(field.selectionStart).toBe(2)
   expect(modeRadio(MODES.en[1]).checked).toBe(true)
 })
@@ -1100,7 +1125,7 @@ test('[web-item-reorder/R2-S23] "Load saved version" shows the saved entries', a
     [`GET ${itemsPath}`]: () =>
       json([itemOf(payloadOf('sentences', e(['Saved elsewhere', 'two'])), 4)]),
   })
-  typeText(1, 'Mine too')
+  typeText(1, 'Mine\ntoo')
   await press()
   fireEvent.click(
     await screen.findByRole('button', { name: en.items.editor.conflict.load }),
@@ -1111,3 +1136,1224 @@ test('[web-item-reorder/R2-S23] "Load saved version" shows the saved entries', a
   await waitFor(() => expect(area(1).value).toBe('Saved elsewhere\ntwo'))
   expect(modeRadio(MODES.en[1]).checked).toBe(true)
 })
+
+// ---------------------------------------------------------------------------------------------
+// The mode change, the lines about the units, the check and the messages of a 400 (R2-S11 to
+// R2-S17 and R2-S24 to R2-S38).
+
+const UIS = [
+  { ui: 'en' as const, target: null },
+  { ui: 'ru' as const, target: 'ru' },
+]
+type Ui = 'en' | 'ru'
+
+async function start(
+  ui: Ui,
+  payload: unknown,
+  routes: Record<string, Route> = {},
+) {
+  await i18next.changeLanguage(ui)
+  await openSaved(payload, routes, ui === 'ru' ? 'ru' : null)
+}
+
+const MODE_AT = { words: 0, sentences: 1, letters: 2 } as const
+type ModeName = keyof typeof MODE_AT
+const radioOf = (ui: Ui, mode: ModeName) => modeRadio(MODES[ui][MODE_AT[mode]])
+// The radio is pressed with the focus on it, as a click does.
+function pick(ui: Ui, mode: ModeName) {
+  const radio = radioOf(ui, mode)
+  radio.focus()
+  fireEvent.click(radio)
+  return radio
+}
+
+// A saved item with one entry per text, each then typed in the mode: every text is the teacher's.
+async function fill(
+  ui: Ui,
+  mode: ModeName,
+  texts: string[],
+  routes: Record<string, Route> = {},
+) {
+  await start(ui, payloadOf('words', ...texts.map(() => e(['x', 'y']))), routes)
+  if (mode !== 'words') pick(ui, mode)
+  texts.forEach((text, at) => typeText(at + 1, text))
+}
+
+const lines = (number: number) =>
+  Array.from(area(number).parentElement!.querySelectorAll('ul > li')).map(
+    (item) => item.textContent,
+  )
+const linesList = (number: number) =>
+  area(number).parentElement!.querySelector('ul')
+const listLines = () =>
+  Array.from(groupEl().querySelectorAll(`.${styles.listEnd} ul li`)).map(
+    (item) => item.textContent,
+  )
+const marked = () =>
+  Array.from(groupEl().querySelectorAll('[aria-invalid="true"]'))
+const status = () => within(groupEl()).getByRole('status')
+const banner = () => within(pane()).queryByRole('alert')
+const modeFieldset = () =>
+  within(groupEl()).getByRole('group', { name: tr('mode.legend') })
+// The visible line under the mode group (D21): a paragraph that is not the instruction.
+const modeLine = () =>
+  (Array.from(groupEl().querySelectorAll('p')).find(
+    (p) =>
+      /does not fit|do not fit|не подходит|не подходят/.test(
+        p.textContent ?? '',
+      ) && !p.closest('[role="status"]'),
+  ) ?? null) as HTMLElement | null
+const flagText = (...numbers: string[]) =>
+  numbers.length === 1
+    ? tr('modeFlag.one', { numbers: numbers[0] })
+    : tr('modeFlag.other', {
+        numbers: `${numbers.slice(0, -1).join(', ')} ${tr('modeFlag.and')} ${numbers[numbers.length - 1]}`,
+      })
+const unitLine = (count: number, max: number) =>
+  tr('errors.units.tooLongUnit', { count, max })
+const isOver = (number: number) =>
+  Array.from(chipsList(number)?.children ?? []).map((chip) =>
+    chip.classList.contains(styles.chipOver),
+  )
+const chipTexts = (number: number) =>
+  Array.from(chipsList(number)?.children ?? []).map(
+    (chip) => chip.firstElementChild?.textContent ?? chip.textContent,
+  )
+const noMarks = () => {
+  expect(marked()).toEqual([])
+  expect(within(pane()).queryByRole('alert')).toBeNull()
+}
+const describedTexts = (element: Element) =>
+  (element.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S11] A mode change re-splits the typed text, keeps it, and an entry that falls below 2 units gets no message until Save, UI language $ui',
+  async ({ ui }) => {
+    await start(
+      ui,
+      payloadOf('words', e(['I', 'like', 'tea']), e(['cat', 'dog'])),
+    )
+    const radio = pick(ui, 'sentences')
+    expect(texts()).toEqual(['I like tea', 'cat dog'])
+    expect(chipTexts(1)).toEqual(['I like tea'])
+    expect(countOf(1).textContent).toBe(tr('unitCount', { count: 1, max: 25 }))
+    expect(emitted).toHaveLength(1)
+    expect(lastEmitted()).toEqual({
+      mode: 'sentences',
+      entries: [{ units: ['I like tea'] }, { units: ['cat dog'] }],
+    })
+    expect(document.activeElement).toBe(radio)
+    noMarks()
+    expect(status().textContent).toBe('')
+    expect(modeLine()).toBeNull()
+    expect(
+      document.getElementById(modeFieldset().getAttribute('aria-describedby')!)
+        ?.textContent,
+    ).toBe(tr('mode.hint.sentences', { max: 500 }))
+
+    expect(pick(ui, 'words')).toBe(document.activeElement)
+    expect(chipTexts(1)).toEqual(['I', 'like', 'tea'])
+    expect(pick(ui, 'letters')).toBe(document.activeElement)
+    expect(chipTexts(1)).toEqual(['I', 'like', 'tea'])
+    expect(chipTexts(2)).toEqual(['cat', 'dog'])
+    expect(pick(ui, 'words')).toBe(document.activeElement)
+    expect(emitted).toHaveLength(4)
+    expect(lastEmitted().mode).toBe('words')
+    expect(
+      document.getElementById(modeFieldset().getAttribute('aria-describedby')!)
+        ?.textContent,
+    ).toBe(tr('mode.hint.words', { max: 100 }))
+    noMarks()
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S12] A mode change that leaves every unit within its limit says nothing, UI language $ui',
+  async ({ ui }) => {
+    await start(ui, payloadOf('words', e(['cat', 'dog']), e(['a', 'b'])))
+    const radio = pick(ui, 'letters')
+    expect(chipTexts(1)).toEqual(['cat', 'dog'])
+    expect(chipTexts(2)).toEqual(['a', 'b'])
+    expect(lastEmitted()).toEqual({
+      mode: 'letters',
+      entries: [{ units: ['cat', 'dog'] }, { units: ['a', 'b'] }],
+    })
+    expect(emitted).toHaveLength(1)
+    noMarks()
+    expect(modeLine()).toBeNull()
+    expect(isOver(1)).toEqual([false, false])
+    expect(status().textContent).toBe('')
+    expect(document.activeElement).toBe(radio)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(writes()).toEqual([])
+  },
+)
+
+async function flagged(ui: Ui) {
+  await start(
+    ui,
+    payloadOf('words', e(['I', 'like', 'green', 'apples']), e(['cat', 'dog'])),
+  )
+  return pick(ui, 'letters')
+}
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S13] A mode change that leaves a unit over its limit in one entry marks that entry, names it under the mode group, says it once and moves no focus, UI language $ui',
+  async ({ ui }) => {
+    const radio = await flagged(ui)
+    expect(area(1).getAttribute('aria-invalid')).toBe('true')
+    expect(area(1).getAttribute('aria-describedby')).toBe(linesList(1)!.id)
+    expect(lines(1)).toEqual([unitLine(2, 4)])
+    expect(linesList(1)!.querySelector('li svg')).not.toBeNull()
+    expect(isOver(1)).toEqual([false, false, true, true])
+    expect(area(2).getAttribute('aria-invalid')).toBeNull()
+    expect(lines(2)).toEqual([])
+    expect(texts()).toEqual(['I like green apples', 'cat dog'])
+    expect(marked()).toEqual([area(1)])
+    // the line under the mode group: a paragraph, no control, no role, no icon
+    const line = modeLine()!
+    expect(line.textContent).toBe(flagText('1'))
+    expect(line.getAttribute('role')).toBeNull()
+    expect(line.getAttribute('aria-invalid')).toBeNull()
+    expect(line.querySelector('svg')).toBeNull()
+    expect(line.closest('[role="status"]')).toBeNull()
+    expect(status().textContent).toBe(flagText('1'))
+    expect(document.activeElement).toBe(radio)
+    expect(emitted).toHaveLength(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(banner()).toBeNull()
+    expect(writes()).toEqual([])
+    expect(note().textContent).toBe(bundle().items.editor.note.unsaved)
+    // no role="alert" and no live region in the message
+    expect(linesList(1)!.closest('[role]')?.getAttribute('role')).not.toBe(
+      'alert',
+    )
+    expect(linesList(1)!.getAttribute('role')).toBeNull()
+  },
+)
+
+test('[web-item-reorder/R2-S13] The unit line is singular for one unit, and its numbers are joined by no-break spaces by character code', async () => {
+  await start('en', payloadOf('words', e(['I', 'like', 'green'])))
+  pick('en', 'letters')
+  expect(lines(1)).toEqual([
+    `1${NBSP}unit is longer than 4${NBSP}characters. Shorten it or change the mode.`,
+  ])
+  typeText(1, 'I like green apples')
+  expect(lines(1)).toEqual([
+    `2${NBSP}units are longer than 4${NBSP}characters. Shorten it or change the mode.`,
+  ])
+  const text = lines(1)[0]!
+  for (const [at, char] of [...text].entries()) {
+    if (char === NBSP) {
+      expect(text.slice(0, at)).toMatch(/\d$|4$/)
+    }
+  }
+  await i18next.changeLanguage('ru')
+  expect(lines(1)).toEqual([unitLine(2, 4)])
+  expect(lines(1)[0]).toContain(`2${NBSP}элемента`)
+  expect(lines(1)[0]).toContain(`4${NBSP}символов`)
+})
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S14] A mode change that leaves units over the limit in several entries names them in one line and says it once, UI language $ui',
+  async ({ ui }) => {
+    await start(
+      ui,
+      payloadOf(
+        'words',
+        e(['I', 'like', 'green', 'apples']),
+        e(['yellow', 'banana']),
+        e(['cat', 'dog']),
+      ),
+    )
+    const radio = pick(ui, 'letters')
+    expect(lines(1)).toEqual([unitLine(2, 4)])
+    expect(lines(2)).toEqual([unitLine(2, 4)])
+    expect(lines(3)).toEqual([])
+    expect(marked()).toEqual([area(1), area(2)])
+    expect(modeLine()!.textContent).toBe(flagText('1', '2'))
+    expect(status().textContent).toBe(flagText('1', '2'))
+    expect(document.activeElement).toBe(radio)
+    if (ui === 'en') {
+      expect(modeLine()!.textContent).toBe(
+        'Entries 1 and 2 do not fit this mode.',
+      )
+    } else {
+      expect(modeLine()!.textContent).toBe(
+        'Задания 1 и 2 не подходят для этого режима.',
+      )
+    }
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S15] A status text equal to the current one is announced again, and a change that affects no entry writes nothing, UI language $ui',
+  async ({ ui }) => {
+    await flagged(ui)
+    const text = flagText('1')
+    expect(status().textContent).toBe(text)
+    pick(ui, 'words')
+    // no entry is affected: nothing is written, and the line and the message go with the cause
+    expect(status().textContent).toBe(text)
+    expect(lines(1)).toEqual([])
+    expect(area(1).getAttribute('aria-invalid')).toBeNull()
+    expect(modeLine()).toBeNull()
+    pick(ui, 'letters')
+    expect(status().textContent).toBe(`${text}${NBSP}`)
+    expect(lines(1)).toEqual([unitLine(2, 4)])
+    pick(ui, 'words')
+    expect(status().textContent).toBe(`${text}${NBSP}`)
+    pick(ui, 'letters')
+    // the current text ends with the no-break space, so the new text differs and is plain
+    expect(status().textContent).toBe(text)
+    // a differing text is written plain: entry 2 now has a unit over the limit too
+    pick(ui, 'words')
+    typeText(2, 'abcdefg hi')
+    pick(ui, 'letters')
+    expect(status().textContent).toBe(flagText('1', '2'))
+    expect(document.activeElement).toBe(radioOf(ui, 'letters'))
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S16] A message about a unit over its limit follows the typing while it is shown, and goes when the problem is gone, UI language $ui',
+  async ({ ui }) => {
+    await flagged(ui)
+    const text = status().textContent
+    typeText(1, 'I like green')
+    expect(lines(1)).toEqual([unitLine(1, 4)])
+    typeText(1, 'I like')
+    expect(lines(1)).toEqual([])
+    expect(area(1).getAttribute('aria-invalid')).toBeNull()
+    expect(area(1).getAttribute('aria-describedby')).toBeNull()
+    expect(modeLine()).toBeNull()
+    expect(isOver(1)).toEqual([false, false])
+    expect(status().textContent).toBe(text)
+    // the entry is no longer flagged: typing brings no message back, only the chip shows it
+    typeText(1, 'I like abcdefg')
+    expect(lines(1)).toEqual([])
+    expect(area(1).getAttribute('aria-invalid')).toBeNull()
+    expect(isOver(1)).toEqual([false, false, true])
+    // an entry that was never flagged is not flagged by typing
+    typeText(2, 'cat dog abcdefg')
+    expect(lines(2)).toEqual([])
+    expect(area(2).getAttribute('aria-invalid')).toBeNull()
+    expect(isOver(2)).toEqual([false, false, true])
+    expect(modeLine()).toBeNull()
+    // "Save" flags every entry with a unit over its limit, and the lines follow the typing again
+    await press()
+    expect(writes()).toEqual([])
+    expect(lines(1)).toEqual([unitLine(1, 4)])
+    expect(lines(2)).toEqual([unitLine(1, 4)])
+    expect(modeLine()!.textContent).toBe(flagText('1', '2'))
+    expect(status().textContent).toBe(text)
+    typeText(1, 'I like')
+    expect(lines(1)).toEqual([])
+    expect(modeLine()!.textContent).toBe(flagText('2'))
+  },
+)
+
+test.each(
+  UIS.flatMap((each) => [
+    { ...each, run: 'discard' as const },
+    { ...each, run: 'load' as const },
+  ]),
+)(
+  '[web-item-reorder/R2-S17] "Discard changes" and "Load saved version" rebuild the editor from the saved payload, UI language $ui, run $run',
+  async ({ ui, run }) => {
+    const saved = payloadOf(
+      'words',
+      e(['I', 'like', 'green', 'apples']),
+      e(['cat', 'dog'], 'old'),
+    )
+    await start(ui, saved, {
+      [patch]: () => problem(409, 'VERSION_CONFLICT'),
+      [`GET ${itemsPath}`]: () => json([itemOf(saved, 1)]),
+    })
+    pick(ui, 'letters')
+    fireEvent.change(hintInput(2), { target: { value: 'new hint' } })
+    typeText(2, 'something else')
+    expect(lines(1)).toEqual([unitLine(2, 4)])
+    expect(status().textContent).toBe(flagText('1'))
+    if (run === 'load') {
+      // the conflict needs a Save that passes the check
+      typeText(1, 'I like')
+      typeText(2, 'cat dog')
+      await press()
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: bundle().items.editor.conflict.load,
+        }),
+      )
+    } else {
+      fireEvent.click(discardButton())
+    }
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: bundle().items.discard.confirm,
+      }),
+    )
+    await waitFor(() =>
+      expect(texts()).toEqual(['I like green apples', 'cat dog']),
+    )
+    expect(radioOf(ui, 'words').checked).toBe(true)
+    expect(hintInput(2).value).toBe('old')
+    noMarks()
+    expect(modeLine()).toBeNull()
+    expect(isOver(1)).toEqual([false, false, false, false])
+    expect(status().textContent).toBe('')
+    // a later mode change writes plain
+    pick(ui, 'letters')
+    expect(status().textContent).toBe(flagText('1'))
+  },
+)
+
+// R2-S24 and R2-S25: one run for each text, in both languages.
+
+type Run = {
+  id: string
+  mode: ModeName
+  text: string
+  lines: (ui: Ui) => string[]
+}
+const REQUIRED = () => tr('errors.units.REQUIRED')
+const SHORT = () => tr('errors.units.TOO_SHORT', { min: 2 })
+const MANY = () => tr('errors.units.TOO_LONG', { max: 25 })
+const SAME = () => tr('errors.units.INVALID_FORMAT')
+const ALPHABET = 'abcdefghijklmnopqrstuvwxyz'
+const SPACED = [...ALPHABET].join(' ')
+
+const RUNS_24: Run[] = [
+  { id: 'a1', mode: 'words', text: '', lines: () => [REQUIRED()] },
+  { id: 'a2', mode: 'words', text: '   ', lines: () => [REQUIRED()] },
+  { id: 'b', mode: 'words', text: 'only', lines: () => [SHORT()] },
+  { id: 'c', mode: 'letters', text: ALPHABET, lines: () => [MANY()] },
+  {
+    id: 'd1',
+    mode: 'words',
+    text: `go ${'a'.repeat(101)}`,
+    lines: () => [unitLine(1, 100)],
+  },
+  {
+    id: 'd2',
+    mode: 'sentences',
+    text: `a\n${'b'.repeat(501)}`,
+    lines: () => [unitLine(1, 500)],
+  },
+  { id: 'd3', mode: 'letters', text: 'abcde f', lines: () => [unitLine(1, 4)] },
+  {
+    id: 'd4',
+    mode: 'letters',
+    text: 'abcdefg hijklmn',
+    lines: () => [unitLine(2, 4)],
+  },
+  {
+    id: 'e',
+    mode: 'letters',
+    text: `${SPACED} abcde`,
+    lines: () => [MANY(), unitLine(1, 4)],
+  },
+  {
+    id: 'f',
+    mode: 'letters',
+    text: '\u{1F469}‍\u{1F3EB} a',
+    lines: () => [unitLine(1, 4)],
+  },
+]
+
+test.each(UIS.flatMap((each) => RUNS_24.map((run) => ({ ...each, run }))))(
+  '[web-item-reorder/R2-S24] The Save is stopped with one message block under the entry, case $run.id, UI language $ui',
+  async ({ ui, run }) => {
+    await fill(ui, run.mode, [run.text])
+    await press()
+    expect(writes()).toEqual([])
+    expect(lines(1)).toEqual(run.lines(ui))
+    expect(checks).toHaveLength(1)
+    expect(Object.keys(checks[0] as object)).toEqual([
+      'payload.entries[0].units',
+    ])
+    expect(marked()).toEqual([area(1)])
+    expect(area(1).getAttribute('aria-describedby')).toBe(linesList(1)!.id)
+    for (const item of linesList(1)!.querySelectorAll('li')) {
+      expect(item.querySelector('svg')).not.toBeNull()
+    }
+    expect(banner()).toBeNull()
+    expect(area(1).value).toBe(run.text)
+    expect(saveButton().disabled).toBe(false)
+    expect(saveButton().textContent).toBe(bundle().items.editor.save)
+    expect(note().textContent).toBe(bundle().items.editor.note.unsaved)
+    await waitFor(() => expect(document.activeElement).toBe(area(1)))
+  },
+)
+
+test('[web-item-reorder/R2-S24] Two emoji are four UTF-16 units and pass, so one request is sent', async () => {
+  await fill('en', 'letters', ['\u{1F600}\u{1F600} a'], { [patch]: savesAs })
+  await press()
+  await waitFor(() => expect(writes()).toEqual([patch]))
+  expect(checks).toEqual([null])
+  expect(lines(1)).toEqual([])
+})
+
+const RUNS_25: { id: string; mode: ModeName; text: string; error: boolean }[] =
+  [
+    { id: 'a', mode: 'words', text: 'go go', error: true },
+    { id: 'b', mode: 'words', text: 'go go go', error: true },
+    { id: 'c', mode: 'letters', text: 'a b a', error: false },
+    { id: 'd', mode: 'words', text: 'Go go', error: false },
+    { id: 'e', mode: 'words', text: 'go  go', error: true },
+    { id: 'f', mode: 'letters', text: 'é é', error: false },
+    { id: 'i', mode: 'sentences', text: 'go\ngo', error: true },
+  ]
+
+test.each(UIS.flatMap((each) => RUNS_25.map((run) => ({ ...each, run }))))(
+  '[web-item-reorder/R2-S25] An entry needs 2 distinct units compared exactly, case $run.id, UI language $ui',
+  async ({ ui, run }) => {
+    await fill(ui, run.mode, [run.text], { [patch]: savesAs })
+    await press()
+    if (run.error) {
+      expect(writes()).toEqual([])
+      expect(lines(1)).toEqual([SAME()])
+      expect(marked()).toEqual([area(1)])
+    } else {
+      await waitFor(() => expect(writes()).toEqual([patch]))
+      expect(checks).toEqual([null])
+      expect(lines(1)).toEqual([])
+    }
+  },
+)
+
+test('[web-item-reorder/R2-S25] A unit error comes first: only the too long line is shown, and one unit only the too short line', async () => {
+  await fill('en', 'letters', ['abcde abcde', 'a'])
+  await press()
+  expect(lines(1)).toEqual([unitLine(2, 4)])
+  expect(lines(2)).toEqual([tr('errors.units.TOO_SHORT', { min: 2 })])
+  expect(checks.at(-1)).toEqual({
+    'payload.entries[0].units': ['TOO_LONG'],
+    'payload.entries[1].units': ['TOO_SHORT'],
+  })
+})
+
+function entriesOfLetters(count: number, size: number) {
+  return Array.from({ length: count }, () => ALPHABET.slice(0, size))
+}
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S26] More than 200 units in all stops the Save with a list-level message and no mark, UI language $ui',
+  async ({ ui }) => {
+    // (a) 200 units in all: one request
+    await fill(ui, 'letters', entriesOfLetters(8, 25), { [patch]: savesAs })
+    expect(totalCounter().textContent).toBe(
+      tr('totalCounter', { count: 200, max: 200 }),
+    )
+    expect(totalCounter().className).not.toContain(styles.over)
+    await press()
+    await waitFor(() => expect(writes()).toEqual([patch]))
+    cleanup()
+    fetchMock.mockReset()
+    // (b) 201: no request, the list-level message, no mark, the banner, focus on "Save"
+    await fill(ui, 'letters', [
+      ...entriesOfLetters(7, 25),
+      ...entriesOfLetters(2, 13),
+    ])
+    await press()
+    expect(writes()).toEqual([])
+    expect(checks.at(-1)).toEqual({ 'payload.entries': ['TOO_LONG'] })
+    expect(marked()).toEqual([])
+    const list = groupEl().querySelector(`.${styles.listEnd} ul`)!
+    expect(
+      Array.from(list.querySelectorAll('li')).map((item) => item.textContent),
+    ).toEqual([tr('errors.totalTooMany', { max: 200 })])
+    expect(list.querySelector('li svg')).not.toBeNull()
+    await waitFor(() => expect(banner()).not.toBeNull())
+    expect(banner()!.textContent).toBe(bundle().errors.VALIDATION_FAILED)
+    await waitFor(() => expect(document.activeElement).toBe(saveButton()))
+    expect(totalCounter().textContent).toBe(
+      tr('totalCounter', { count: 201, max: 200 }),
+    )
+    expect(totalCounter().className).toContain(styles.over)
+    expect(totalCounter().querySelector('svg')).not.toBeNull()
+    // (c) the first entry cleared: its own key, the total (176) is not over
+    typeText(1, '')
+    await press()
+    expect(checks.at(-1)).toEqual({
+      'payload.entries[0].units': ['REQUIRED'],
+    })
+    expect(groupEl().querySelector(`.${styles.listEnd} ul`)).toBeNull()
+    expect(marked()).toEqual([area(1)])
+  },
+)
+
+test('[web-item-reorder/R2-S26] An entry error and a total over 200 together are two keys, one mark and the banner', async () => {
+  await fill('en', 'letters', ['', ...entriesOfLetters(8, 25), 'ab'])
+  await press()
+  expect(Object.keys(checks.at(-1) as object)).toEqual([
+    'payload.entries[0].units',
+    'payload.entries',
+  ])
+  expect(marked()).toEqual([area(1)])
+  expect(lines(1)).toEqual([REQUIRED()])
+  await waitFor(() => expect(banner()).not.toBeNull())
+  expect(listLines()).toEqual([tr('errors.totalTooMany', { max: 200 })])
+})
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S27] Everything the check finds is shown at once, and focus goes once to the first marked control, UI language $ui',
+  async ({ ui }) => {
+    await fill(ui, 'words', ['', 'go go', 'fine words', `${'a'.repeat(101)} a`])
+    await press()
+    expect(writes()).toEqual([])
+    expect(Object.keys(checks.at(-1) as object)).toEqual([
+      'payload.entries[0].units',
+      'payload.entries[1].units',
+      'payload.entries[3].units',
+    ])
+    expect(lines(1)).toEqual([REQUIRED()])
+    expect(lines(2)).toEqual([SAME()])
+    expect(lines(3)).toEqual([])
+    expect(lines(4)).toEqual([unitLine(1, 100)])
+    expect(marked()).toEqual([area(1), area(2), area(4)])
+    await waitFor(() => expect(document.activeElement).toBe(area(1)))
+    expect(banner()).toBeNull()
+    cleanup()
+    // only entry 3 faulty
+    await fill(ui, 'words', ['go went', 'fine words', ''])
+    await press()
+    expect(marked()).toEqual([area(3)])
+    await waitFor(() => expect(document.activeElement).toBe(area(3)))
+    expect(banner()).toBeNull()
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S28] One control carries one mark for one key, whatever the number of lines it shows, UI language $ui',
+  async ({ ui }) => {
+    await fill(ui, 'letters', [`${SPACED} abcde`])
+    await press()
+    expect(Object.keys(checks.at(-1) as object)).toEqual([
+      'payload.entries[0].units',
+    ])
+    expect(lines(1)).toEqual([MANY(), unitLine(1, 4)])
+    expect(marked()).toEqual([area(1)])
+    expect(describedTexts(area(1))).toEqual([lines(1).join('')])
+    expect(area(1).getAttribute('aria-describedby')).toBe(linesList(1)!.id)
+    expect(banner()).toBeNull()
+    expect(groupEl().querySelector('[role="alert"], [aria-live]')).toBeNull()
+    expect(hintInput(1).getAttribute('aria-invalid')).toBeNull()
+  },
+)
+
+// R2-S29 to R2-S32: a 400 stubbed for a state the check lets through (or does not: `passCheck`).
+
+const invalid = (errors: { field: string; code: string }[]) =>
+  new Response(
+    JSON.stringify({ status: 400, code: 'VALIDATION_FAILED', errors }),
+    { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+const generic = (code: string) => i18next.t(`fieldErrors.${code}`) as string
+
+type Where = 'mode' | 'text1' | 'text2' | 'text3' | 'hint2' | 'list'
+type Case = {
+  id: string
+  errors: { field: string; code: string }[]
+  where: Where
+  text: (ui: Ui) => string
+  banner?: boolean
+}
+const err = (field: string, code: string) => ({ field, code })
+const CASES_29: Case[] = [
+  {
+    id: 'mode REQUIRED',
+    errors: [err('payload.mode', 'REQUIRED')],
+    where: 'mode',
+    text: () => tr('errors.mode.REQUIRED'),
+  },
+  {
+    id: 'mode INVALID_FORMAT',
+    errors: [err('payload.mode', 'INVALID_FORMAT')],
+    where: 'mode',
+    text: () => tr('errors.mode.INVALID_FORMAT'),
+  },
+  {
+    id: 'units REQUIRED',
+    errors: [err('payload.entries[1].units', 'REQUIRED')],
+    where: 'text2',
+    text: () => REQUIRED(),
+  },
+  {
+    id: 'units TOO_SHORT',
+    errors: [err('payload.entries[1].units', 'TOO_SHORT')],
+    where: 'text2',
+    text: () => SHORT(),
+  },
+  {
+    id: 'units TOO_LONG',
+    errors: [err('payload.entries[1].units', 'TOO_LONG')],
+    where: 'text2',
+    text: () => MANY(),
+  },
+  {
+    id: 'units INVALID_FORMAT',
+    errors: [err('payload.entries[1].units', 'INVALID_FORMAT')],
+    where: 'text2',
+    text: () => SAME(),
+  },
+  {
+    id: 'unit TOO_LONG',
+    errors: [err('payload.entries[0].units[1]', 'TOO_LONG')],
+    where: 'text1',
+    text: () => unitLine(1, 4),
+  },
+  {
+    id: 'hint TOO_LONG',
+    errors: [err('payload.entries[1].hint', 'TOO_LONG')],
+    where: 'hint2',
+    text: () => tr('errors.hint.TOO_LONG', { max: 100 }),
+  },
+  {
+    id: 'hint REQUIRED',
+    errors: [err('payload.entries[1].hint', 'REQUIRED')],
+    where: 'hint2',
+    text: () => generic('REQUIRED'),
+  },
+  {
+    id: 'no cause in the snapshot',
+    errors: [err('payload.entries[2].units', 'TOO_LONG')],
+    where: 'text3',
+    text: () => generic('TOO_LONG'),
+  },
+  {
+    id: 'entries REQUIRED',
+    errors: [err('payload.entries', 'REQUIRED')],
+    where: 'list',
+    text: () => tr('errors.entriesTooFew', { min: 1 }),
+    banner: true,
+  },
+  {
+    id: 'entries TOO_SHORT',
+    errors: [err('payload.entries', 'TOO_SHORT')],
+    where: 'list',
+    text: () => tr('errors.entriesTooFew', { min: 1 }),
+    banner: true,
+  },
+  {
+    id: 'entries TOO_LONG',
+    errors: [err('payload.entries', 'TOO_LONG')],
+    where: 'list',
+    text: () => tr('errors.totalTooMany', { max: 200 }),
+    banner: true,
+  },
+  {
+    id: 'entry INVALID_TYPE',
+    errors: [err('payload.entries[1]', 'INVALID_TYPE')],
+    where: 'text2',
+    text: () => generic('INVALID_TYPE'),
+  },
+  {
+    id: 'entry REQUIRED',
+    errors: [err('payload.entries[1]', 'REQUIRED')],
+    where: 'text2',
+    text: () => generic('REQUIRED'),
+  },
+  {
+    id: 'units INVALID_TYPE',
+    errors: [err('payload.entries[1].units', 'INVALID_TYPE')],
+    where: 'text2',
+    text: () => generic('INVALID_TYPE'),
+  },
+  {
+    id: 'units[0] REQUIRED',
+    errors: [err('payload.entries[0].units[0]', 'REQUIRED')],
+    where: 'text1',
+    text: () => generic('REQUIRED'),
+  },
+  {
+    id: 'hint INVALID_TYPE',
+    errors: [err('payload.entries[1].hint', 'INVALID_TYPE')],
+    where: 'hint2',
+    text: () => generic('INVALID_TYPE'),
+  },
+  {
+    id: 'mode INVALID_TYPE',
+    errors: [err('payload.mode', 'INVALID_TYPE')],
+    where: 'mode',
+    text: () => generic('INVALID_TYPE'),
+  },
+  {
+    id: 'entries INVALID_TYPE',
+    errors: [err('payload.entries', 'INVALID_TYPE')],
+    where: 'list',
+    text: () => generic('INVALID_TYPE'),
+    banner: true,
+  },
+]
+
+test.each(UIS.flatMap((each) => CASES_29.map((one) => ({ ...each, one }))))(
+  '[web-item-reorder/R2-S29] A backend 400 is mapped to the control of its path and a message, $one.id, UI language $ui',
+  async ({ ui, one }) => {
+    passCheck = true
+    await fill(ui, 'letters', ['a abcde', ALPHABET, 'a b'], {
+      [patch]: () => invalid(one.errors),
+    })
+    await press()
+    await waitFor(() => expect(writes()).toEqual([patch]))
+    const control: Record<Exclude<Where, 'list'>, () => Element> = {
+      mode: () => radioOf(ui, 'words'),
+      text1: () => area(1),
+      text2: () => area(2),
+      text3: () => area(3),
+      hint2: () => hintInput(2),
+    }
+    if (one.where === 'list') {
+      const list = groupEl().querySelector(`.${styles.listEnd} ul`)!
+      await waitFor(() =>
+        expect(
+          Array.from(list.querySelectorAll('li')).map((i) => i.textContent),
+        ).toEqual([one.text(ui)]),
+      )
+      expect(marked()).toEqual([])
+      await waitFor(() => expect(banner()).not.toBeNull())
+      return
+    }
+    const target = control[one.where]()
+    await waitFor(() => expect(marked()).toHaveLength(1))
+    // the mode group marks its first radio only and describes every radio
+    const first = one.where === 'mode' ? radioOf(ui, 'words') : target
+    expect(marked()).toEqual([first])
+    expect(describedTexts(first)).toContain(one.text(ui))
+    if (one.where === 'mode') {
+      const messageId = first.getAttribute('aria-describedby')
+      for (const mode of ['words', 'sentences', 'letters'] as const) {
+        expect(radioOf(ui, mode).getAttribute('aria-describedby')).toBe(
+          messageId,
+        )
+      }
+      expect(document.getElementById(messageId!)!.tagName).toBe('UL')
+    }
+    await waitFor(() => expect(document.activeElement).toBe(first))
+    expect(banner()).toBeNull()
+    // the typed texts and the mode stay
+    expect(texts()).toEqual(['a abcde', ALPHABET, 'a b'])
+    expect(radioOf(ui, 'letters').checked).toBe(true)
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S30] A 400 with several unit keys of one entry marks one control and adds the banner, UI language $ui',
+  async ({ ui }) => {
+    passCheck = true
+    await fill(ui, 'letters', ['abcde fghij k'], {
+      [patch]: () =>
+        invalid([
+          err('payload.entries[0].units[0]', 'TOO_LONG'),
+          err('payload.entries[0].units[1]', 'TOO_LONG'),
+        ]),
+    })
+    await press()
+    await waitFor(() => expect(lines(1)).toEqual([unitLine(2, 4)]))
+    expect(marked()).toEqual([area(1)])
+    await waitFor(() => expect(banner()).not.toBeNull())
+    expect(banner()!.textContent).toBe(bundle().errors.VALIDATION_FAILED)
+    await waitFor(() => expect(document.activeElement).toBe(area(1)))
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S31] The check and a 400 read the same, and an error the Editor cannot place falls back to the banner, UI language $ui',
+  async ({ ui }) => {
+    await fill(ui, 'words', ['go go', 'fine words'])
+    await press()
+    expect(lines(1)).toEqual([SAME()])
+    cleanup()
+    fetchMock.mockReset()
+    // the same errors through the prop of the Editor
+    await i18next.changeLanguage(ui)
+    const props = (errors: Record<string, string[]>) => (
+      <ReorderEditor
+        payload={payloadOf('words', e(['go', 'go']), e(['fine', 'words']))}
+        onChange={() => {}}
+        errors={errors}
+        lang="en"
+        onBusy={() => {}}
+        registerCheck={() => {}}
+      />
+    )
+    const view = render(props({}))
+    view.rerender(props({ 'payload.entries[0].units': ['INVALID_FORMAT'] }))
+    expect(
+      Array.from(document.querySelectorAll('ul > li')).map(
+        (item) => item.textContent,
+      ),
+    ).toEqual([SAME()])
+    expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(1)
+    view.unmount()
+    // an index the payload does not have, an unknown field and a bare payload
+    for (const field of [
+      { field: 'payload.entries[9].units', code: 'REQUIRED' },
+      { field: 'payload', code: 'UNKNOWN_FIELD' },
+      { field: 'payload', code: 'INVALID_FORMAT' },
+    ]) {
+      passCheck = false
+      await fill(ui, 'words', ['go went', 'fine words'], {
+        [patch]: () => invalid([field]),
+      })
+      await press()
+      await waitFor(() => expect(banner()).not.toBeNull())
+      expect(banner()!.textContent).toBe(bundle().errors.VALIDATION_FAILED)
+      expect(marked()).toEqual([])
+      await waitFor(() => expect(document.activeElement).toBe(saveButton()))
+      cleanup()
+      fetchMock.mockReset()
+      emitted.length = 0
+    }
+    // two keys for one control: one mark and the banner beside its message
+    await fill(ui, 'words', ['go went', 'fine words'], {
+      [patch]: () =>
+        invalid([
+          err('payload.entries[0].units', 'REQUIRED'),
+          err('payload.entries[0]', 'REQUIRED'),
+        ]),
+    })
+    await press()
+    await waitFor(() => expect(banner()).not.toBeNull())
+    expect(marked()).toEqual([area(1)])
+    expect(lines(1)).toEqual([REQUIRED()])
+    await waitFor(() => expect(document.activeElement).toBe(area(1)))
+  },
+)
+
+test('[web-item-reorder/R2-S32] A 400 that arrives after an entry was moved or removed during the Save is mapped by the ids of the Save press', async () => {
+  let release: (response: Response) => void = () => {}
+  const held = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  await fill('en', 'words', ['A a', 'B b', 'C c'], { [patch]: () => held })
+  await press()
+  await waitFor(() => expect(writes()).toEqual([patch]))
+  expect(checks).toEqual([null])
+  // while it is in flight: remove B, then move A down (the entries now read C, A)
+  fireEvent.click(removeEntry(2))
+  confirmRemove()
+  fireEvent.click(down(1))
+  expect(texts()).toEqual(['C c', 'A a'])
+  release(
+    invalid([
+      err('payload.entries[0].hint', 'TOO_LONG'),
+      err('payload.entries[1].units', 'INVALID_FORMAT'),
+    ]),
+  )
+  await waitFor(() =>
+    expect(hintInput(2).getAttribute('aria-invalid')).toBe('true'),
+  )
+  expect(describedTexts(hintInput(2))).toContain(
+    tr('errors.hint.TOO_LONG', { max: 100 }),
+  )
+  expect(hintInput(1).getAttribute('aria-invalid')).toBeNull()
+  expect(marked()).toEqual([hintInput(2)])
+  expect(lines(1)).toEqual([])
+  expect(lines(2)).toEqual([])
+  await waitFor(() => expect(document.activeElement).toBe(hintInput(2)))
+  // the key of the removed entry went with it: two keys, one mark, the banner
+  await waitFor(() => expect(banner()).not.toBeNull())
+  expect(texts()).toEqual(['C c', 'A a'])
+  expect(addEntry().disabled).toBe(false)
+  expect(removeEntry(1).disabled).toBe(false)
+  expect(writes()).toEqual([patch])
+})
+
+test('[web-item-reorder/R2-S32] A mode change during the Save keeps the lines derived from the snapshot and drops what the new cut fixed', async () => {
+  let release: (response: Response) => void = () => {}
+  const held = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  passCheck = true
+  await fill('en', 'letters', ['abcde f'], { [patch]: () => held })
+  await press()
+  await waitFor(() => expect(writes()).toEqual([patch]))
+  // the mode is changed in flight: in words nothing is over the limit
+  pick('en', 'words')
+  release(invalid([err('payload.entries[0].units', 'TOO_LONG')]))
+  await waitFor(() => expect(banner()).not.toBeNull())
+  // the cause held in the snapshot and is gone in the entry: no line, no mark, only the banner
+  expect(lines(1)).toEqual([])
+  expect(marked()).toEqual([])
+})
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S35] A mode change that leaves more than 25 units in one entry marks that entry and says it like any other, UI language $ui',
+  async ({ ui }) => {
+    await start(ui, payloadOf('sentences', e([ALPHABET]), e(['cat dog'])))
+    const radio = pick(ui, 'letters')
+    expect(chipTexts(1)).toHaveLength(26)
+    expect(area(1).getAttribute('aria-invalid')).toBe('true')
+    expect(lines(1)).toEqual([MANY()])
+    expect(isOver(1).some(Boolean)).toBe(false)
+    expect(countOf(1).textContent).toBe(tr('unitCount', { count: 26, max: 25 }))
+    expect(countOf(1).className).toContain(styles.over)
+    expect(countOf(1).querySelector('svg')).not.toBeNull()
+    expect(lines(2)).toEqual([])
+    expect(modeLine()!.textContent).toBe(flagText('1'))
+    expect(status().textContent).toBe(flagText('1'))
+    expect(document.activeElement).toBe(radio)
+    // one letter deleted: the line, the mark and the line under the group go; the status stays
+    typeText(1, ALPHABET.slice(1))
+    expect(lines(1)).toEqual([])
+    expect(area(1).getAttribute('aria-invalid')).toBeNull()
+    expect(modeLine()).toBeNull()
+    expect(status().textContent).toBe(flagText('1'))
+    // typed again: no message returns, only the danger count
+    typeText(1, ALPHABET)
+    expect(lines(1)).toEqual([])
+    expect(area(1).getAttribute('aria-invalid')).toBeNull()
+    expect(countOf(1).className).toContain(styles.over)
+    // "Save" flags the entry again with the count line
+    await press()
+    expect(lines(1)).toEqual([MANY()])
+    expect(modeLine()!.textContent).toBe(flagText('1'))
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S36] A message about the units that Save reported goes when typing or a mode change fixes its cause, UI language $ui',
+  async ({ ui }) => {
+    await start(
+      ui,
+      payloadOf('sentences', e(['I like tea']), e(['one line', 'two lines'])),
+    )
+    typeText(1, 'I like tea')
+    // an unsaved change that keeps entry 1 at one unit
+    fireEvent.change(hintInput(1), { target: { value: 'h' } })
+    await press()
+    expect(lines(1)).toEqual([SHORT()])
+    await waitFor(() => expect(document.activeElement).toBe(area(1)))
+    const radio = pick(ui, 'words')
+    expect(chipTexts(1)).toEqual(['I', 'like', 'tea'])
+    expect(lines(1)).toEqual([])
+    expect(area(1).getAttribute('aria-invalid')).toBeNull()
+    expect(lines(2)).toEqual([])
+    expect(status().textContent).toBe('')
+    expect(modeLine()).toBeNull()
+    expect(document.activeElement).toBe(radio)
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S36] A missing unit and a repeat go with their cause, a message of another kind never takes their place, UI language $ui',
+  async ({ ui }) => {
+    await fill(ui, 'words', ['', 'go go'])
+    await press()
+    expect(lines(1)).toEqual([REQUIRED()])
+    expect(lines(2)).toEqual([SAME()])
+    // a mode change keeps a line whose cause remains
+    pick(ui, 'sentences')
+    expect(lines(1)).toEqual([REQUIRED()])
+    expect(lines(2)).toEqual([])
+    pick(ui, 'words')
+    expect(lines(1)).toEqual([REQUIRED()])
+    // the first unit typed: the line and the mark go, and no "too few" takes its place
+    typeText(1, 'go')
+    expect(lines(1)).toEqual([])
+    expect(area(1).getAttribute('aria-invalid')).toBeNull()
+    // the repeat of entry 2 went with the mode change to sentences (one line is one unit: the
+    // cause is now "too few", which Save names, not typing): typing does not bring it back
+    typeText(2, 'go go go')
+    expect(lines(2)).toEqual([])
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S36] The repeat line stays while the text is `go go go` and goes with its mark when the text is `go go went`, UI language $ui',
+  async ({ ui }) => {
+    await fill(ui, 'words', ['go go'])
+    await press()
+    expect(lines(1)).toEqual([SAME()])
+    typeText(1, 'go go go')
+    expect(lines(1)).toEqual([SAME()])
+    expect(area(1).getAttribute('aria-invalid')).toBe('true')
+    typeText(1, 'go go ')
+    expect(lines(1)).toEqual([SAME()])
+    typeText(1, 'go go went')
+    expect(lines(1)).toEqual([])
+    expect(area(1).getAttribute('aria-invalid')).toBeNull()
+    typeText(1, 'go')
+    expect(lines(1)).toEqual([])
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S36] A single unit flagged by Save stays through a mode change while it is one unit and goes when the new cut gives two, UI language $ui',
+  async ({ ui }) => {
+    await fill(ui, 'words', ['ab', 'a'])
+    await press()
+    expect(lines(1)).toEqual([SHORT()])
+    expect(lines(2)).toEqual([SHORT()])
+    pick(ui, 'sentences')
+    expect(lines(1)).toEqual([SHORT()])
+    expect(lines(2)).toEqual([SHORT()])
+    pick(ui, 'letters')
+    // "ab" is two letters now; "a" is still one unit
+    expect(lines(1)).toEqual([])
+    expect(area(1).getAttribute('aria-invalid')).toBeNull()
+    expect(lines(2)).toEqual([SHORT()])
+    expect(status().textContent).toBe('')
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S37] A message about a hint or the mode stays until the next Save, as in the twins, UI language $ui',
+  async ({ ui }) => {
+    const stored = payloadOf('words', e(['I', 'like', 'tea'], 'h'.repeat(101)))
+    let answers = 0
+    await start(ui, stored, {
+      [patch]: (init) =>
+        answers++ === 0
+          ? invalid([
+              err('payload.entries[0].hint', 'TOO_LONG'),
+              err('payload.mode', 'INVALID_FORMAT'),
+            ])
+          : savesAs(init),
+    })
+    // an unsaved change that keeps the hint and the mode as they are
+    typeText(1, 'I like tea')
+    await press()
+    await waitFor(() =>
+      expect(hintInput(1).getAttribute('aria-invalid')).toBe('true'),
+    )
+    expect(describedTexts(hintInput(1))).toContain(
+      tr('errors.hint.TOO_LONG', { max: 100 }),
+    )
+    expect(radioOf(ui, 'words').getAttribute('aria-invalid')).toBe('true')
+    expect(describedTexts(radioOf(ui, 'words'))).toContain(
+      tr('errors.mode.INVALID_FORMAT'),
+    )
+    // the hint is shortened and the mode is checked: both messages stay
+    fireEvent.change(hintInput(1), { target: { value: 'h'.repeat(100) } })
+    typeText(1, 'I like tea\nShe reads')
+    pick(ui, 'sentences')
+    expect(hintInput(1).getAttribute('aria-invalid')).toBe('true')
+    expect(describedTexts(hintInput(1))).toContain(
+      tr('errors.hint.TOO_LONG', { max: 100 }),
+    )
+    expect(radioOf(ui, 'words').getAttribute('aria-invalid')).toBe('true')
+    expect(modeLine()).toBeNull()
+    expect(status().textContent).toBe('')
+    // the next Save starts with no errors
+    await press()
+    await waitFor(() => expect(writes()).toEqual([patch, patch]))
+    await waitFor(() => expect(marked()).toEqual([]))
+    expect(modeLine()).toBeNull()
+    expect(status().textContent).toBe('')
+  },
+)
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S38] The line under the mode group names the flagged entries, follows them and goes with the last, UI language $ui',
+  async ({ ui }) => {
+    const long = e(['I', 'like', 'green', 'apples'])
+    const short = e(['cat', 'dog'])
+    await start(
+      ui,
+      payloadOf(
+        'words',
+        ...Array.from({ length: 12 }, (_, at) =>
+          at === 2 || at === 6 || at === 11 ? long : short,
+        ),
+      ),
+    )
+    pick(ui, 'letters')
+    expect(modeLine()!.textContent).toBe(flagText('3', '7', '12'))
+    if (ui === 'en') {
+      expect(modeLine()!.textContent).toBe(
+        'Entries 3, 7 and 12 do not fit this mode.',
+      )
+    } else {
+      expect(modeLine()!.textContent).toBe(
+        'Задания 3, 7 и 12 не подходят для этого режима.',
+      )
+    }
+    const said = status().textContent
+    expect(said).toBe(flagText('3', '7', '12'))
+    typeText(7, 'I like')
+    expect(modeLine()!.textContent).toBe(flagText('3', '12'))
+    typeText(12, 'I like')
+    expect(modeLine()!.textContent).toBe(flagText('3'))
+    typeText(3, 'I like')
+    expect(modeLine()).toBeNull()
+    expect(status().textContent).toBe(said)
+    expect(
+      Array.from(groupEl().querySelectorAll('p')).filter((p) =>
+        /not fit|не подходит|не подходят/.test(p.textContent ?? ''),
+      ),
+    ).toHaveLength(0)
+  },
+)
+
+test('[web-item-reorder/R2-S38] The line stands under the instruction and before the first entry, is no live region and adds no mark', async () => {
+  await flagged('en')
+  const line = modeLine()!
+  const instruction = document.getElementById(
+    modeFieldset().getAttribute('aria-describedby')!,
+  )!
+  expect(
+    instruction.compareDocumentPosition(line) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(
+    line.compareDocumentPosition(blocks()[0]) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(line.closest('[role], [aria-live]')).toBeNull()
+  expect(marked()).toEqual([area(1)])
+})
+
+test('[web-item-reorder/R2-S38] An entry with only a missing-unit or a repeat message is not named by the line, and one flagged by Save for a unit over its limit is', async () => {
+  await fill('en', 'letters', ['', 'a a', 'abcde f'])
+  await press()
+  expect(lines(1)).toEqual([REQUIRED()])
+  expect(lines(2)).toEqual([SAME()])
+  expect(lines(3)).toEqual([unitLine(1, 4)])
+  expect(modeLine()!.textContent).toBe(flagText('3'))
+  expect(status().textContent).toBe('')
+})
+
+test.each(UIS)(
+  '[web-item-reorder/R2-S22] The lines and the flags move with their entry, and the line under the mode group renumbers, UI language $ui',
+  async ({ ui }) => {
+    await start(
+      ui,
+      payloadOf(
+        'words',
+        e(['cat', 'dog']),
+        e(['I', 'like', 'green', 'apples']),
+        e(['a', 'b']),
+      ),
+    )
+    pick(ui, 'letters')
+    expect(lines(2)).toEqual([unitLine(2, 4)])
+    expect(modeLine()!.textContent).toBe(flagText('2'))
+    // moved down: the line, the mark and the over-limit chips go with the entry
+    fireEvent.click(down(2))
+    expect(lines(2)).toEqual([])
+    expect(lines(3)).toEqual([unitLine(2, 4)])
+    expect(marked()).toEqual([area(3)])
+    expect(isOver(3)).toEqual([false, false, true, true])
+    expect(modeLine()!.textContent).toBe(flagText('3'))
+    // an entry removed before it: the line follows and the number drops
+    fireEvent.click(removeEntry(1))
+    confirmRemove()
+    expect(lines(2)).toEqual([unitLine(2, 4)])
+    expect(marked()).toEqual([area(2)])
+    expect(modeLine()!.textContent).toBe(flagText('2'))
+    // an entry added after it changes nothing
+    fireEvent.click(addEntry())
+    expect(lines(2)).toEqual([unitLine(2, 4)])
+    expect(lines(3)).toEqual([])
+    expect(modeLine()!.textContent).toBe(flagText('2'))
+    // the entry removed: its line and the line under the group go with it
+    fireEvent.click(removeEntry(2))
+    confirmRemove()
+    expect(marked()).toEqual([])
+    expect(modeLine()).toBeNull()
+  },
+)
