@@ -50,7 +50,8 @@ export function freeTextErrors(
     [MIN, snapshot.minLength],
     [MAX, snapshot.maxLength],
   ] as const) {
-    if (isBlank(text)) continue
+    // The snapshot is already trimmed, so this mirrors `emittedLimit`: the same texts are blank.
+    if (text === '') continue
     if (!DIGITS.test(text)) found[path] = ['INVALID_TYPE']
     else {
       values[path] = validLimit(text)
