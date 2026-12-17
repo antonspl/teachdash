@@ -177,6 +177,8 @@ async function open(
   ).findByRole('group', { name: ro.label })
 }
 
+// The preview follows the typing after the editor's 300 ms debounce, six times in a row: the wait
+// is real time (about 2.2 s locally), so the default 5 s is too close on a slow runner (15 s).
 test('[web-item-reorder/R4-S2] The preview follows the typed entries and keeps the picks while an entry units are unchanged', async () => {
   // given the entries of R2-S1 with "green" picked in exercise 1 of the preview
   await open([itemOf('t1', R2S1)], 't1')
@@ -248,7 +250,7 @@ test('[web-item-reorder/R4-S2] The preview follows the typed entries and keeps t
   ).toBeNull()
   expect(previewBox().querySelector('[aria-invalid]')).toBeNull()
   expect(writes()).toEqual([])
-})
+}, 15_000)
 
 test('[web-item-reorder/R4-S2] An unchanged entry keeps its pick when the other one moves under it', async () => {
   // given two entries with the same units, a pick in exercise 2

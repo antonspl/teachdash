@@ -532,32 +532,64 @@ test.each([
     await i18next.changeLanguage(ui)
     await openSaved(payloadOf('words', e([])))
 
+    // The same controls as the role queries find, by their name, without the role walk of the
+    // 25-entry tree: a getByRole per step took about 5 s on a CI runner.
+    const group = groupEl()
+    const items = () =>
+      Array.from(
+        group.querySelectorAll(':scope > div > ol > li'),
+      ) as HTMLLIElement[]
+    const named = (name: string) =>
+      Array.from(group.querySelectorAll('button')).find(
+        (each) =>
+          (each.getAttribute('aria-label') ?? each.textContent) === name,
+      ) as HTMLButtonElement
+    const fastAdd = () => named(tr('addEntry'))
+    const fastUp = (number: number) =>
+      named(
+        i18next.t('items.move.upFor', {
+          title: tr('entryHeading', { number }),
+        }),
+      )
+    const fastDown = (number: number) =>
+      named(
+        i18next.t('items.move.downFor', {
+          title: tr('entryHeading', { number }),
+        }),
+      )
+    const fastRemove = (number: number) =>
+      named(tr('removeEntryFor', { number }))
+    const fastType = (number: number, value: string) =>
+      fireEvent.change(items()[number - 1].querySelector('textarea')!, {
+        target: { value },
+      })
+
     // state A
     expect(entryCounter().textContent).toBe(counts[0])
     expect(totalCounter().textContent).toBe(totals[0])
-    expect(removeEntry(1).disabled).toBe(true)
-    expect(up(1).disabled).toBe(true)
-    expect(down(1).disabled).toBe(true)
+    expect(fastRemove(1).disabled).toBe(true)
+    expect(fastUp(1).disabled).toBe(true)
+    expect(fastDown(1).disabled).toBe(true)
 
     // state B
     for (let at = 1; at < 25; at += 1) {
-      expect(addEntry().disabled).toBe(false)
-      fireEvent.click(addEntry())
-      expect(up(1).disabled).toBe(true)
-      expect(down(at + 1).disabled).toBe(true)
+      expect(fastAdd().disabled).toBe(false)
+      fireEvent.click(fastAdd())
+      expect(fastUp(1).disabled).toBe(true)
+      expect(fastDown(at + 1).disabled).toBe(true)
     }
-    expect(blocks()).toHaveLength(25)
-    expect(addEntry().disabled).toBe(true)
+    expect(items()).toHaveLength(25)
+    expect(fastAdd().disabled).toBe(true)
     expect(entryCounter().textContent).toBe(counts[1])
-    expect(down(24).disabled).toBe(false)
+    expect(fastDown(24).disabled).toBe(false)
     const adds = emitted.length
-    fireEvent.click(addEntry())
-    expect(blocks()).toHaveLength(25)
+    fireEvent.click(fastAdd())
+    expect(items()).toHaveLength(25)
     expect(emitted).toHaveLength(adds)
 
     // state C
     for (let at = 1; at <= 25; at += 1) {
-      typeText(
+      fastType(
         at,
         Array.from({ length: at === 25 ? 9 : 8 }, () => 'w').join(' '),
       )
@@ -565,16 +597,16 @@ test.each([
     expect(totalCounter().textContent).toBe(totals[1])
     expect(totalCounter().className).toContain(styles.over)
     expect(totalCounter().querySelector('svg')).not.toBeNull()
-    expect(addEntry().disabled).toBe(true)
+    expect(fastAdd().disabled).toBe(true)
     expect(writes()).toEqual([])
 
     // state D
-    fireEvent.click(removeEntry(25))
+    fireEvent.click(fastRemove(25))
     confirmRemove()
     expect(totalCounter().textContent).toBe(totals[2])
     expect(totalCounter().className).not.toContain(styles.over)
     expect(totalCounter().querySelector('svg')).toBeNull()
-    expect(addEntry().disabled).toBe(false)
+    expect(fastAdd().disabled).toBe(false)
     expect(entryCounter().textContent).toBe(counts[2])
 
     // plain tabular text: no live region, no role
