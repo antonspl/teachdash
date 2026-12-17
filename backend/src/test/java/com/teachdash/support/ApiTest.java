@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -54,7 +55,10 @@ public abstract class ApiTest {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
-	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
+	/** Throwaway test data: no durability, data directory in memory. */
+	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine")
+			.withCommand("postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off")
+			.withTmpFs(Map.of("/var/lib/postgresql/data", "rw"));
 
 	/** One media directory per JVM; the media tests empty it before each test and touch nothing else. */
 	private static final String MEDIA_DIR = createMediaDir();
