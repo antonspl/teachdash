@@ -1,0 +1,53 @@
+# Tasks
+
+This is a frontend-only change: no "Failing tests" section and no test review task. Each group lands its own Vitest or Playwright tests, one per scenario, with "[<scenario ID>]" at the start of the test title (`[web-item-free-text/R<n>-S<m>]` or `[web-content-items/R<n>-S<m>]`); tests and code are reviewed together at the code gate. Targeted Playwright runs use `desktop-chromium` with `--grep-invert zshots` while the temporary zshots spec exists; the full suite on all 3 projects is the `test-runner` role's, after the last slice. Read design.md "UI design" and the twin `frontend/src/items/numeric/` (the field row, the check, the mapper, the resync) before the first group.
+
+## 1. Shared parts, the limits and the coverage script
+
+- [ ] 1.1 Add `web-item-free-text` to `FRONTEND_CAPABILITIES` in `scripts/check-scenario-coverage.sh`.
+- [ ] 1.2 `frontend/src/ui/TextInput.tsx`: the `inputMode` type gains the member `'numeric'` (additive: no behaviour change, the output of every existing caller unchanged); the existing `TextInput` and form tests pass unchanged. Vitest case for the new member (the attribute reaches the input).
+- [ ] 1.3 `frontend/src/items/free-text/limits.ts` (the numbers of item-free-text R2: 1 and 10,000 for the limits, 20,000 for the prompt; used for message text, hints and the counter's implicit cap only), the digit pattern `^[0-9]+$` and `cleanLimit` (design.md decision 5). Vitest tests of the helpers against the cases of web-item-free-text/R1-S4 and R2-S2.
+- [ ] 1.4 The keys of design.md "Copy" in `src/i18n/en.json` and `ru.json`: `items.placeholder.free-text` and `items.freeText.*` (the bundle parity and copy-rule tests pass: no three dots, no en or em dash, U+00A0 between a number and its unit, ё, the plural forms `_one/_few/_many/_other` for the counter's noun).
+- [ ] 1.5 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh`.
+
+## 2. The Editor, the check, the messages
+
+- [ ] 2.1 `frontend/src/items/free-text/messages.ts`: `freeTextMessages(errors, snapshot)` and the snapshot (the three field texts and their emitted values), the placement of design.md decision 6 (the paths `payload.prompt`, `payload.minLength`, `payload.maxLength`; the first code per field; the order message chosen from the snapshot only; the fallback to `fieldErrors.<code>`; bare `payload` and `payload.extra` give no message, so the count rule gives the banner), and the check returning all errors in one pass, or `null`. Vitest tests of the mapper and the check against web-item-free-text/R2-S1 to R2-S6, R2-S8.
+- [ ] 2.2 `frontend/src/items/free-text/Editor.tsx` and its CSS module (design.md decisions 2, 3 and 6): the Task `TextArea` (6 rows, content `lang`, no `maxLength`, no hint), the `fields` container and grid with the 24rem container query, two columns, subgrid rows and `--space-group` and `--space-block` gaps, the two limit `TextInput`s with labels, hints, `inputMode="numeric"` and the autocorrection props; local state, `onChange` on each change and never on mount, the emitted form (limit as a number when all digits, else the raw string, no key when blank), the resync by emitted form, the registered check, the focus on the first marked field, the messages. Vitest tests of web-item-free-text/R1-S2, R1-S4, R1-S5, R2-S1 to R2-S6 and R2-S8 in en and ru over a stubbed save and the application registry.
+- [ ] 2.3 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh`.
+
+## 3. The entry, the View and the preview
+
+- [ ] 3.1 `frontend/src/items/free-text/entry.tsx` and its CSS module: the entry (`code` `free-text` from `catalogueRowOf('free-text')`, `initialPayload` the placeholder prompt of the UI language, no `draftPayload`, `outlineText`, `project` total over `null` and unknown payloads, no `answerBody`, no `AnswerResult`), the `View` (design.md decisions 7 and 8): `Content` at heading level 4 with `lang || undefined`, the `TextArea` with 6 rows and the hidden label "Your answer", the counter text by the limits and the UTF-16 count, the `limits` line while not over and the `error` line over the maximum, the one `LiveStatus` written only on a change of state and never at mount, the muted line for a blank prompt, local state, the controlled props ignored. Vitest tests of web-item-free-text/R1-S1, R3-S1, R3-S2, R3-S3 (the component part), R3-S4, R3-S5, R3-S7 and R3-S9, R4-S3.
+- [ ] 3.2 Component tests of the preview over `ItemTypesContext` with the entry: the "How students see it" box, the typed text kept, the invalid limit left out, the resets (Discard, "Load saved version", another item), the empty state (web-item-free-text/R4-S1, R4-S2), and the student lesson page with the entry and no `AnswerResult` (R4-S6, in en and ru, D4).
+- [ ] 3.3 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh`.
+
+## 4. Registration and the existing tests
+
+- [ ] 4.1 Register `freeTextEntry` as the seventh item of `ITEM_TYPES` in `frontend/src/items/registry.ts` (index 6, after `numeric`: web-item-numeric R1 stays true; the picker's order comes from the catalogue). Cover web-item-free-text/R1-S1 over the application's registry.
+- [ ] 4.2 Edit the existing tests that count entries (design.md "Existing tests this change edits"): `ItemPicker.test.tsx` (`:163-192`, `:372-395`, `:500-560`, `:716`, `:811`), `testOnlySetup.test.ts:21-27`, `registry.test.tsx` (`:148-155`, `:208-250`, `:254-305`), `ItemEditor.test.tsx:326-375`; read `StudentLessonPage.test.tsx`, `LessonPreviewPage.test.tsx` and the R2-S4, R2-S21, R2-S30 and R12-S7 unit tests first and name any edit; keep every assertion and every THEN (no weakening).
+- [ ] 4.3 Edit the existing Playwright specs: `e2e/items.spec.ts` (R2-S2 `:2566-2580`, the R2-S9 and R2-S20 runs press one more Tab, the entries disabled while a create runs `:2906-2910`, and R2-S3, R2-S22 and the other runs where the seven-entry panel may be clamped: read them and apply the minimal change, naming it), `e2e/russianFit.spec.ts:505-560` (R2-S19, the seventh entry asserted and measured, `nth(5)` for Matching becomes `nth(6)`) and `e2e/itemTest.spec.ts` web-item-test/R4-S4 (`:2024`, the group "Questions" holds three buttons); read `lessonPreview.spec.ts`, `typeCatalogueFit.spec.ts`, `itemsPhone.spec.ts`, `focusRing.spec.ts` and `studentResults.spec.ts` and name any edit.
+- [ ] 4.4 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh`; run `items`, `russianFit`, `itemTest` and `typeCatalogueFit` on `desktop-chromium` with `--grep-invert zshots`.
+
+## 5. Real-backend Playwright: the creation, the layout of the fields and the errors
+
+- [ ] 5.1 `frontend/e2e/itemFreeText.spec.ts` against the real backend, tests titled `[web-item-free-text/R<n>-S<m>]`, on `desktop-chromium`, `phone-chrome` and `phone-safari` (as `itemNumeric.spec.ts`; read it and `itemDraft.spec.ts` for the seeding and helpers first). First measure: read the width of the limit fields' container at 360, 1280, 1440, 1600 (tree shown, two-column editor) and 1920 (tree shown) and compare with the cited 336, 551, 640, 419.5 and 579.5; a measured width that differs is reported and the scenario wording is fixed in the same PR as a stop-list item, not weakened. Then R1-S3 (the layout either side of 24rem, equal tops in en and ru at 1280, the gaps, the rings, no horizontal scroll at 360), R1-S6 (the pick, the one `POST`, the first edit, the one `PATCH`) and R2-S7 (the real `TOO_LONG` with 20,001 letters, 20,000 accepted).
+- [ ] 5.2 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run `itemFreeText` on `desktop-chromium` with `--grep-invert zshots`, then on `phone-chrome` and `phone-safari` once.
+
+## 6. Real-backend Playwright: the view and the layout
+
+- [ ] 6.1 In the same spec (read the tests of group 5 first and use the same helpers) the layout and state claims jsdom cannot prove: R3-S3 (the emoji, the combined letter and the CRLF paste counted as `value.length`), R3-S4 (the computed error look: icon, danger text, strong border, `aria-invalid`, nothing cut), R3-S6 (the text area's width at the five preview widths 312, 527, 616, 395.5 and 555.5, rows, 16 px font, the hover border, the gaps, the ring and its distance to the counter's box, no horizontal scroll at 360, the focused field not under the sticky bar), R3-S8 (the keys), R4-S4 (the row at 80rem and at 360 in en and ru, the picker's three entries) and R4-S6 (the student page at 360 and 1280, item column 336 and 640).
+- [ ] 6.2 Run lint, format check, unit tests, build and `scripts/check-scenario-coverage.sh --strict`; run the targeted Playwright specs (`itemFreeText`, `itemNumeric`, `itemTest`, `itemMatching`, `itemDraft`, `itemDropdown`, `itemGapFill`, `items`, `itemsPhone`, `focusRing`, `russianFit`, `typeCatalogueFit`) on `desktop-chromium` with `--grep-invert zshots`. The `test-runner` role then runs the full suite on all 3 projects.
+
+## 7. Shots, live check, review
+
+- [ ] 7.1 Capture the shot list of design.md "UI design" (4 full screens and 10 crops: C1, C1r, C2, C3, C4, C5, C6, C7, C8, C9) in `frontend/screenshots/ui-item-free-text/` by `.agents/zshots.md`, including the before crop of the picker from `main` (C9); all shots are 1280x800.
+- [ ] 7.2 Write the live-check content for L1 to L12 of design.md for the PR block (L2 and L3 decide the counter under the phone keyboard, D10; L6 the status policy, D8; L5 the emoji counts); run the bug hunt (`.agents/reports/bug-hunt/ui-item-free-text-1.md`), which looks for timing and cross-tab bugs.
+- [ ] 7.3 Run the code review gate with `code-gate-reviewer` and `visual-reviewer` together (the review range, the screenshot folder and the live-check plan); a fresh `reviewer` checks the diff of the existing tests named in design.md against their scenarios (no assertion dropped, no THEN weakened).
+
+## Workflow follow-up
+
+- Run the code review gate as 7.3 says, and the full 3-project `test-runner` run after the last slice.
+- List in the PR block "Decisions to check" the stale design-source lines of design.md (`product-brief.md` 43, `design-code.md` 295, 361, 372, 432 and 436, and `checklist.md#Forms`) with their proposed wording, the Russian-draft note and D3, D4, D6, D8 and D11; nothing under `.agents/design/` is edited; the engineer decides, and the reason to list them is the same-PR rule of `.agents/design/index.md`.
+- Archive the change in the same PR after code approval; sync the deltas (ADDED `web-item-free-text` R1, R2, R3, R4; MODIFIED `web-content-items` R2, R7, R12, R13) and verify scenario coverage.
+- Mark the PR ready for the final code owner review.
