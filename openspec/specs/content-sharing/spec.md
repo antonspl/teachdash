@@ -161,7 +161,7 @@ A share link SHALL be stored only as the SHA-256 hash of its token, have no expi
 - **THEN** the first response is 200 with the old title and the second is 200 with the new title
 
 ### Requirement: R6 One error for every invalid link, teachers only, and a shared rate limit
-Both preview endpoints SHALL answer every invalid link, and a lesson not belonging to the link, with one identical 404 `NOT_FOUND`; a blank, missing or oversized token, or a missing or malformed `lessonId`, is 400 `VALIDATION_FAILED`. Student and admin get 403, anonymous and deactivated teachers 401, no CSRF token 403. The two previews, the lesson copy and the course copy share one per-IP budget (accounts R14 key); over it: 429 `RATE_LIMITED` with `Retry-After`; other IPs are unaffected.
+Both previews SHALL answer every invalid link, and a lesson not in the link, with one identical 404 `NOT_FOUND`, invalid input with 400, and other callers with 401 or 403 (R6-S3). They share one per-IP budget with both copies (R14 key); over it: 429 `RATE_LIMITED` with `Retry-After`. A new key that finds the key store full drops expired windows first, then below-limit ones (lowest count, then oldest start), never one at or over its limit; if none can be dropped, it gets 429 with `Retry-After`.
 
 #### Scenario: content-sharing/R6-S1 Every invalid link gives the identical 404 on both endpoints
 - **GIVEN** teacher A with a course link C0 (then regenerated to C1, so C0 is old), a lesson link L1 (then disabled), a course link C2 of teacher D who is then deactivated, a valid course link C3 whose lesson "Greetings" is used for the lesson endpoint, and a logged-in teacher B
@@ -187,6 +187,21 @@ Both preview endpoints SHALL answer every invalid link, and a lesson not belongi
 - **GIVEN** a preview limit of 3 requests per 10 minutes, a valid link of teacher A, and teacher B who has used up the limit with 3 requests from IP 1
 - **WHEN** teacher C requests the preview from IP 2, teacher B requests the lesson endpoint from IP 1 and the join preview from IP 1, and then 10 minutes pass and teacher B requests the preview from IP 1
 - **THEN** teacher C's response is 200, teacher B's lesson request is 429 with code `RATE_LIMITED`, the join preview is not 429, and the last response is 200
+
+#### Scenario: content-sharing/R6-S6 A full key store drops a below-limit key for a new key, and the key at its limit stays blocked on every share path
+- **GIVEN** `max-keys` set to 2, a preview limit of 2 requests per 10 minutes, a valid course link of teacher A with a lesson, teacher B who has made two requests (a preview and a lesson preview) from IP 1, and teacher C who has made one preview from IP 2
+- **WHEN** teacher D requests the preview from IP 3, and teacher B requests the preview, the lesson preview, a lesson copy and a course copy from IP 1
+- **THEN** teacher D's response is 200, and teacher B's four responses are 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600
+
+#### Scenario: content-sharing/R6-S7 With equal counts the oldest window is dropped
+- **GIVEN** `max-keys` set to 2, a preview limit of 2 requests per 10 minutes, a valid course link of teacher A, a request from IP 1, and a minute later a request from IP 2 (both counts are 1)
+- **WHEN** a request from IP 3, and then two requests from IP 2
+- **THEN** the request from IP 3 is 200, the first request from IP 2 is 200, and the second is 429 with code `RATE_LIMITED`
+
+#### Scenario: content-sharing/R6-S8 A request from a new key is rejected when the key store is full and every window is at its limit
+- **GIVEN** `max-keys` set to 2, a preview limit of 2 requests per 10 minutes, a valid course link of teacher A, and clients from IP 1 and IP 2 that have each made two requests
+- **WHEN** a client from IP 3 requests the preview, and the clients from IP 1 and IP 2 request it again
+- **THEN** the request from IP 3 is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600, and the requests from IP 1 and IP 2 are 429
 
 ### Requirement: R7 A signed-in teacher copies a shared lesson into an own course
 `POST /api/teacher/share/copy` with `{token, lessonId, targetCourseId}` SHALL deep-copy the lesson of a valid link (the linked lesson, or a lesson of the linked course) with its parts and items to the end of the caller's own course of the same language pair, and return 201 with the lesson-create body. Content is kept, ids are new. Each library file of the lesson is copied once, bytes included, into a new file of the caller, counted against their quota. No student data is copied.
