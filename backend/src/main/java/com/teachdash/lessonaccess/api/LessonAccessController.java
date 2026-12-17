@@ -41,28 +41,28 @@ class LessonAccessController {
 		access.close(UUID.fromString(principal.getName()), courseId, studentId, lessonId);
 	}
 
-	// STUB: temporary, returns 501 until pass 2 (bulk-lesson-access)
 	@PutMapping("/api/teacher/courses/{courseId}/students/{studentId}/lessons/access")
-	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
-	void openAllLessons(@PathVariable UUID courseId, @PathVariable UUID studentId) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void openAllLessons(@PathVariable UUID courseId, @PathVariable UUID studentId, Principal principal) {
+		access.openAllLessons(UUID.fromString(principal.getName()), courseId, studentId);
 	}
 
-	// STUB: temporary, returns 501 until pass 2 (bulk-lesson-access)
 	@DeleteMapping("/api/teacher/courses/{courseId}/students/{studentId}/lessons/access")
-	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
-	void closeAllLessons(@PathVariable UUID courseId, @PathVariable UUID studentId) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void closeAllLessons(@PathVariable UUID courseId, @PathVariable UUID studentId, Principal principal) {
+		access.closeAllLessons(UUID.fromString(principal.getName()), courseId, studentId);
 	}
 
-	// STUB: temporary, returns 501 until pass 2 (bulk-lesson-access)
 	@PutMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/access")
-	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
-	void openLessonForAll(@PathVariable UUID courseId, @PathVariable UUID lessonId) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void openLessonForAll(@PathVariable UUID courseId, @PathVariable UUID lessonId, Principal principal) {
+		access.openLessonForAll(UUID.fromString(principal.getName()), courseId, lessonId);
 	}
 
-	// STUB: temporary, returns 501 until pass 2 (bulk-lesson-access)
 	@DeleteMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}/access")
-	@ResponseStatus(HttpStatus.NOT_IMPLEMENTED)
-	void closeLessonForAll(@PathVariable UUID courseId, @PathVariable UUID lessonId) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void closeLessonForAll(@PathVariable UUID courseId, @PathVariable UUID lessonId, Principal principal) {
+		access.closeLessonForAll(UUID.fromString(principal.getName()), courseId, lessonId);
 	}
 
 	@GetMapping("/api/teacher/courses/{courseId}/students/{studentId}/lessons")
