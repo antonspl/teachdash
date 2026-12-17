@@ -7,6 +7,7 @@ import {
   within,
 } from '@testing-library/react'
 import i18next from 'i18next'
+import { useCallback } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../../i18n'
@@ -33,12 +34,29 @@ import styles from './Editor.module.css'
 const fetchMock = vi.fn()
 
 const emitted: TrueFalsePayload[] = []
+// What the registered check returned at each Save press (`null` for no error).
+const checks: unknown[] = []
 
-// The Editor with a spy on `onChange`.
+// The Editor with a spy on `onChange` and on the registered check.
 function SpiedEditor(props: EditorProps<TrueFalsePayload>) {
+  const { registerCheck } = props
+  const spied = useCallback(
+    (check: Parameters<typeof registerCheck>[0]) =>
+      registerCheck(
+        check === null
+          ? null
+          : () => {
+              const found = check()
+              checks.push(found ?? null)
+              return found
+            },
+      ),
+    [registerCheck],
+  )
   return (
     <TrueFalseEditor
       {...props}
+      registerCheck={spied}
       onChange={(payload) => {
         emitted.push(payload)
         props.onChange(payload)
@@ -74,6 +92,7 @@ beforeEach(async () => {
   window.scrollTo = vi.fn()
   setWide(true)
   emitted.length = 0
+  checks.length = 0
 })
 
 afterEach(async () => {
@@ -288,7 +307,7 @@ test.each([
       up: 'Up: Statement 1',
       down: 'Down: Statement 1',
       remove: 'Remove statement 1',
-      group: 'Correct answer Statement 1',
+      group: 'Correct answer, Statement 1',
       words: ['True', 'False', 'Not stated'],
       legend: 'Correct answer',
       heading2: 'Statement 2',
@@ -307,7 +326,7 @@ test.each([
       up: 'Вверх: Утверждение 1',
       down: 'Вниз: Утверждение 1',
       remove: 'Удалить утверждение 1',
-      group: 'Верный ответ Утверждение 1',
+      group: 'Верный ответ, Утверждение 1',
       words: ['Верно', 'Неверно', 'Не указано'],
       legend: 'Верный ответ',
       heading2: 'Утверждение 2',
@@ -375,7 +394,13 @@ test.each([
     // the fieldset: a visible legend, named from the legend first and the heading second
     const fieldset = inner(1).querySelector('fieldset')!
     const legend = fieldset.querySelector('legend')!
-    expect(legend.textContent).toBe(names.legend)
+    // the visible text is the legend alone; a visually hidden comma ends it, so the joined name
+    // reads "Correct answer, Statement 1"
+    expect(legend.firstChild!.textContent).toBe(names.legend)
+    const comma = legend.querySelector('span')!
+    expect(comma.textContent).toBe(',')
+    expect(comma.className).toContain(fieldStyles.visuallyHidden)
+    expect(legend.textContent).toBe(`${names.legend},`)
     expect(legend.className).toContain(styles.answerLegend)
     const heading = inner(1).querySelector('h3')!
     expect(fieldset.getAttribute('aria-labelledby')).toBe(
@@ -472,7 +497,10 @@ test.each([
     expect(counter().hasAttribute('role')).toBe(false)
     expect(counter().closest('[aria-live]')).toBeNull()
     expect(counter().className).toContain(styles.counter)
-    expect(within(groupEl()).queryByRole('status')).toBeNull()
+    // the one status region of the Editor (R3-S3) is empty and does not hold the counter
+    const region = within(groupEl()).getByRole('status')
+    expect(region.textContent).toBe('')
+    expect(region.contains(counter())).toBe(false)
     expect(writes()).toEqual([])
   },
 )
@@ -651,10 +679,24 @@ test.each([{ ui: 'en' as const }, { ui: 'ru' as const }])(
         s('f', ''),
       ],
     })
+
+    // "Save" sends no request, and the check returns `answer` `REQUIRED` for each of them
+    await press()
+    await waitFor(() => expect(checks).toHaveLength(1))
+    expect(writes()).toEqual([])
+    expect(checks[0]).toEqual({
+      'payload.statements[0].answer': ['REQUIRED'],
+      'payload.statements[1].answer': ['REQUIRED'],
+      'payload.statements[2].answer': ['REQUIRED'],
+      'payload.statements[3].answer': ['REQUIRED'],
+      'payload.statements[4].answer': ['REQUIRED'],
+      'payload.statements[5].answer': ['REQUIRED'],
+    })
     cleanup()
 
     // with the setting on, a stored "not-stated" shows "Not stated" checked and stays
     emitted.length = 0
+    checks.length = 0
     await openSaved({
       allowNotStated: true,
       statements: [
@@ -670,6 +712,10 @@ test.each([{ ui: 'en' as const }, { ui: 'ru' as const }])(
       allowNotStated: true,
       statements: [s('g', 'not-stated'), s('h1', '')],
     })
+    await press()
+    await waitFor(() => expect(checks).toHaveLength(1))
+    expect(writes()).toEqual([])
+    expect(checks[0]).toEqual({ 'payload.statements[1].answer': ['REQUIRED'] })
   },
 )
 
@@ -1023,3 +1069,769 @@ test('[web-item-true-false/R2-S11] "Load saved version" shows the saved statemen
   expect(answers(1)).toEqual([false, false, true])
   expect(setting().checked).toBe(true)
 })
+
+// ---- R3: the setting "Allow “not stated”", the check and the messages ----
+
+const UIS = [{ ui: 'en' as const }, { ui: 'ru' as const }]
+
+type Words = {
+  words: string[]
+  reset: string
+  text: string
+  dup: string
+  other: string
+  name: string
+  hint: string
+  group: (number: number) => string
+  say: (count: number) => string
+}
+const W: Record<'en' | 'ru', Words> = {
+  en: {
+    words: ['True', 'False', 'Not stated'],
+    reset: 'Choose an answer.',
+    text: 'Enter the statement.',
+    dup: 'This statement repeats an earlier one. Each statement must differ.',
+    other: 'Choose one of the available answers.',
+    name: 'Allow “not stated”',
+    hint: 'Adds the answer “Not stated” to every statement.',
+    group: (number) => `Correct answer, Statement ${number}`,
+    say: (count) =>
+      `${count}${NBSP}${count === 1 ? 'statement needs' : 'statements need'} an answer.`,
+  },
+  ru: {
+    words: ['Верно', 'Неверно', 'Не указано'],
+    reset: 'Выберите ответ.',
+    text: 'Введите утверждение.',
+    dup: 'Это утверждение уже есть выше. Утверждения не должны повторяться.',
+    other: 'Выберите один из доступных ответов.',
+    name: 'Разрешить ответ «не указано»',
+    hint: 'Добавляет ответ «Не указано» к каждому утверждению.',
+    group: (number) => `Верный ответ, Утверждение ${number}`,
+    say: (count) =>
+      `${count}${NBSP}${count === 1 ? 'утверждению' : 'утверждениям'} нужен ответ.`,
+  },
+}
+
+async function openIn(
+  ui: 'en' | 'ru',
+  payload: unknown,
+  routes: Record<string, Route> = {},
+) {
+  await i18next.changeLanguage(ui)
+  await openSaved(payload, routes, ui === 'ru' ? 'ru' : null)
+  return W[ui]
+}
+
+const touch = () => fireEvent.change(title(), { target: { value: 'Words' } })
+const banner = () => within(pane()).queryByRole('alert')
+const statusRegion = () => within(groupEl()).getByRole('status')
+// The checkbox is switched with the focus on it, as a click does.
+function toggle() {
+  setting().focus()
+  fireEvent.click(setting())
+}
+// The inputs marked invalid, as "text 2" and "radio 3.1", in document order.
+const marked = () =>
+  blocks().flatMap((_, index) => {
+    const at = index + 1
+    return [
+      ...(area(at).getAttribute('aria-invalid') === 'true'
+        ? [`text ${at}`]
+        : []),
+      ...radios(at).flatMap((input, k) =>
+        input.getAttribute('aria-invalid') === 'true'
+          ? [`radio ${at}.${k + 1}`]
+          : [],
+      ),
+    ]
+  })
+// The answer message list of a statement, or null.
+const answerList = (number: number) =>
+  inner(number).querySelector('fieldset ul') as HTMLElement | null
+const answerMessages = (number: number) =>
+  Array.from(answerList(number)?.querySelectorAll('li') ?? []).map(
+    (li) => li.textContent,
+  )
+const textMessage = (number: number) => {
+  const ids = (area(number).getAttribute('aria-describedby') ?? '').split(' ')
+  const found = ids
+    .map((id) => document.getElementById(id))
+    .find((element) => element?.querySelector('svg'))
+  return found ? found.textContent : null
+}
+const word = (ui: 'en' | 'ru', at: number) => W[ui].words[at]
+const pickAnswer = (ui: 'en' | 'ru', number: number, at: number) =>
+  fireEvent.click(radio(number, word(ui, at)))
+const noMarks = () => groupEl().querySelector('[aria-invalid]') === null
+
+// One row's answer message as R3-S3 states it: the alert icon, no role, the first radio the
+// only marked one, every radio described by the message, nothing on the fieldset.
+function expectNote(number: number, text: string) {
+  const list = answerList(number)!
+  expect(list).not.toBeNull()
+  expect(answerMessages(number)).toEqual([text])
+  expect(list.querySelector('svg')).not.toBeNull()
+  expect(list.closest('[role="alert"]')).toBeNull()
+  expect(list.hasAttribute('role')).toBe(false)
+  const inputs = radios(number)
+  inputs.forEach((input, at) => {
+    expect(input.getAttribute('aria-describedby')).toBe(list.id)
+    expect(input.getAttribute('aria-invalid')).toBe(at === 0 ? 'true' : null)
+  })
+  const fieldset = inner(number).querySelector('fieldset')!
+  expect(fieldset.hasAttribute('aria-invalid')).toBe(false)
+  expect(fieldset.hasAttribute('aria-describedby')).toBe(false)
+}
+const expectNoMessage = (number: number) => {
+  expect(answerList(number)).toBeNull()
+  for (const input of radios(number)) {
+    expect(input.hasAttribute('aria-invalid')).toBe(false)
+    expect(input.hasAttribute('aria-describedby')).toBe(false)
+  }
+}
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S1] The checkbox adds the answer "Not stated" to every row, UI language $ui',
+  async ({ ui }) => {
+    const w = await openIn(ui, {
+      allowNotStated: false,
+      statements: [s('A', 'true'), s('B', 'false')],
+    })
+    // the labelled checkbox above the rows and under the hint, unchecked, with its hint
+    expect(setting().type).toBe('checkbox')
+    expect(setting().checked).toBe(false)
+    expect(setting().closest('label')).not.toBeNull()
+    expect(
+      document.getElementById(setting().getAttribute('aria-describedby')!)!
+        .textContent,
+    ).toBe(w.hint)
+    expect(setting().closest('label')!.textContent).toBe(w.name)
+    const list = groupEl().querySelector('ol')!
+    expect(
+      setting().compareDocumentPosition(list) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(radios(1)).toHaveLength(2)
+
+    // checked: every group gains "Not stated" last, unchecked; one emission; the focus stays
+    toggle()
+    expect(setting().checked).toBe(true)
+    expect(
+      radios(1).map((input) => input.closest('label')!.textContent),
+    ).toEqual(w.words)
+    expect(answers(1)).toEqual([true, false, false])
+    expect(answers(2)).toEqual([false, true, false])
+    expect(emitted).toEqual([
+      {
+        allowNotStated: true,
+        statements: [s('A', 'true'), s('B', 'false')],
+      },
+    ])
+    expect(document.activeElement).toBe(setting())
+
+    // a pick of "Not stated" for statement 2
+    pickAnswer(ui, 2, 2)
+    expect(emitted).toHaveLength(2)
+    expect(emitted[1]).toEqual({
+      allowNotStated: true,
+      statements: [s('A', 'true'), s('B', 'not-stated')],
+    })
+    // no request, no dialog
+    expect(writes()).toEqual([])
+    expect(screen.queryByRole('dialog')).toBeNull()
+    cleanup()
+
+    // a stored `true` shows the checkbox checked
+    await openIn(ui, {
+      allowNotStated: true,
+      statements: [s('A', 'true')],
+    })
+    expect(setting().checked).toBe(true)
+  },
+)
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S2] Switching it off with no statement set to "Not stated" changes nothing but the radios, UI language $ui',
+  async ({ ui }) => {
+    await openIn(ui, {
+      allowNotStated: true,
+      statements: [s('A', 'true'), s('B', 'false'), s('C', 'true')],
+    })
+    expect(statusRegion().textContent).toBe('')
+    toggle()
+    for (const number of [1, 2, 3]) expect(radios(number)).toHaveLength(2)
+    expect(emitted).toEqual([
+      {
+        allowNotStated: false,
+        statements: [s('A', 'true'), s('B', 'false'), s('C', 'true')],
+      },
+    ])
+    expect(document.activeElement).toBe(setting())
+    expect(noMarks()).toBe(true)
+    expect(groupEl().querySelectorAll('ul')).toHaveLength(0)
+    expect(statusRegion().textContent).toBe('')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(banner()).toBeNull()
+    expect(writes()).toEqual([])
+  },
+)
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S3] Switching it off with one statement set to "Not stated" marks that row at once and says it once, UI language $ui',
+  async ({ ui }) => {
+    const w = await openIn(ui, {
+      allowNotStated: true,
+      statements: [s('A', 'true'), s('B', 'not-stated'), s('C', 'false')],
+    })
+    toggle()
+    expect(emitted).toEqual([
+      {
+        allowNotStated: false,
+        statements: [s('A', 'true'), s('B', ''), s('C', 'false')],
+      },
+    ])
+    expect(answers(2)).toEqual([false, false])
+    expectNote(2, w.reset)
+    expectNoMessage(1)
+    expectNoMessage(3)
+    expect(marked()).toEqual(['radio 2.1'])
+    expect(statusRegion().textContent).toBe(w.say(1))
+    // focus stays on the checkbox, nothing else opens or is sent
+    expect(document.activeElement).toBe(setting())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(banner()).toBeNull()
+    expect(writes()).toEqual([])
+    expect(note().textContent).toBe(bundle().items.editor.note.unsaved)
+    // the number is formatted by `Intl.NumberFormat`
+    expect(statusRegion().textContent).toMatch(
+      new RegExp(`^${new Intl.NumberFormat(ui).format(1)}${NBSP}`),
+    )
+  },
+)
+
+const FOUR = [
+  s('A', 'not-stated'),
+  s('B', 'true'),
+  s('C', 'not-stated'),
+  s('D', 'not-stated'),
+]
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S4] Switching it off with several statements set to "Not stated" marks each and says the count, UI language $ui',
+  async ({ ui }) => {
+    const w = await openIn(ui, { allowNotStated: true, statements: FOUR })
+    toggle()
+    expect(emitted).toEqual([
+      {
+        allowNotStated: false,
+        statements: [s('A', ''), s('B', 'true'), s('C', ''), s('D', '')],
+      },
+    ])
+    for (const number of [1, 3, 4]) expectNote(number, w.reset)
+    expectNoMessage(2)
+    expect(marked()).toEqual(['radio 1.1', 'radio 3.1', 'radio 4.1'])
+    expect(statusRegion().textContent).toBe(w.say(3))
+    expect(document.activeElement).toBe(setting())
+    // the plural forms of the noun by the language's rules
+    for (const count of [1, 2, 5]) {
+      expect(i18next.t('items.trueFalse.resetLive', { count })).toBe(
+        w.say(count),
+      )
+    }
+  },
+)
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S5] A text equal to the current status is announced again, and a status that was emptied says its line plain, UI language $ui',
+  async ({ ui }) => {
+    const w = await openIn(ui, {
+      allowNotStated: true,
+      statements: [
+        s('A', 'not-stated'),
+        s('B', 'not-stated'),
+        s('C', 'true'),
+        s('D', 'true'),
+      ],
+    })
+    // first switch-off: A and B are noted
+    toggle()
+    expect(statusRegion().textContent).toBe(w.say(2))
+    expect(document.activeElement).toBe(setting())
+
+    // second: C and D are noted too; the same text takes one no-break space
+    toggle()
+    pickAnswer(ui, 3, 2)
+    pickAnswer(ui, 4, 2)
+    expect(statusRegion().textContent).toBe(w.say(2))
+    toggle()
+    expect(statusRegion().textContent).toBe(`${w.say(2)}${NBSP}`)
+    expect(document.activeElement).toBe(setting())
+
+    // third: it equals the current text again, so it is written plain
+    toggle()
+    pickAnswer(ui, 3, 2)
+    pickAnswer(ui, 4, 2)
+    toggle()
+    expect(statusRegion().textContent).toBe(w.say(2))
+    expect(document.activeElement).toBe(setting())
+
+    // all four rows are noted and marked (a pick put C and D in the dismissed set, and the note
+    // took them out)
+    for (const number of [1, 2, 3, 4]) expectNote(number, w.reset)
+    expect(marked()).toEqual([
+      'radio 1.1',
+      'radio 2.1',
+      'radio 3.1',
+      'radio 4.1',
+    ])
+
+    // a count that differs writes the plain text of the new count
+    toggle()
+    pickAnswer(ui, 3, 2)
+    toggle()
+    expect(statusRegion().textContent).toBe(w.say(1))
+
+    // "Discard changes" empties the status
+    fireEvent.click(discardButton())
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: bundle().items.discard.confirm,
+      }),
+    )
+    await waitFor(() => expect(statusRegion().textContent).toBe(''))
+    expect(noMarks()).toBe(true)
+  },
+)
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S6] Switching it on again restores nothing and announces nothing, UI language $ui',
+  async ({ ui }) => {
+    const w = await openIn(ui, { allowNotStated: true, statements: FOUR })
+    toggle()
+    emitted.length = 0
+    const region = statusRegion()
+    const watch = new MutationObserver(() => {})
+    watch.observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    })
+    toggle()
+    expect(setting().checked).toBe(true)
+    for (const number of [1, 2, 3, 4]) {
+      expect(
+        radios(number).map((input) => input.closest('label')!.textContent),
+      ).toEqual(w.words)
+    }
+    expect(answers(1)).toEqual([false, false, false])
+    expect(answers(3)).toEqual([false, false, false])
+    expect(answers(4)).toEqual([false, false, false])
+    expect(emitted).toEqual([
+      {
+        allowNotStated: true,
+        statements: [s('A', ''), s('B', 'true'), s('C', ''), s('D', '')],
+      },
+    ])
+    expect(document.activeElement).toBe(setting())
+    // the messages and marks stay; the status keeps its text and is not written
+    for (const number of [1, 3, 4]) expectNote(number, w.reset)
+    expect(marked()).toEqual(['radio 1.1', 'radio 3.1', 'radio 4.1'])
+    expect(statusRegion().textContent).toBe(w.say(3))
+    expect(watch.takeRecords()).toEqual([])
+    watch.disconnect()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(writes()).toEqual([])
+  },
+)
+
+test.each(UIS)(
+  "[web-item-true-false/R3-S7] A row's answer message goes when the row is answered, the other messages stay until the next Save, UI language $ui",
+  async ({ ui }) => {
+    const w = await openIn(ui, {
+      allowNotStated: false,
+      statements: [s('', 'true'), s('B', ''), s('C', '')],
+    })
+    touch()
+    await press()
+    await waitFor(() => expect(checks).toHaveLength(1))
+    expect(checks[0]).toEqual({
+      'payload.statements[0].text': ['REQUIRED'],
+      'payload.statements[1].answer': ['REQUIRED'],
+      'payload.statements[2].answer': ['REQUIRED'],
+    })
+    await waitFor(() => expect(textMessage(1)).toBe(w.text))
+    expect(answerMessages(2)).toEqual([w.reset])
+    expect(answerMessages(3)).toEqual([w.reset])
+    expect(marked()).toEqual(['text 1', 'radio 2.1', 'radio 3.1'])
+
+    // the pick for B: its message and mark go at once, C and A keep theirs
+    pickAnswer(ui, 2, 0)
+    expectNoMessage(2)
+    expect(answerMessages(3)).toEqual([w.reset])
+    expect(textMessage(1)).toBe(w.text)
+    expect(marked()).toEqual(['text 1', 'radio 3.1'])
+
+    // typing keeps A's message and mark
+    typeText(1, 'x')
+    expect(textMessage(1)).toBe(w.text)
+    expect(area(1).getAttribute('aria-invalid')).toBe('true')
+
+    // "Down: Statement 1": the message moves with A
+    fireEvent.click(down(1))
+    expect(area(2).value).toBe('x')
+    expect(textMessage(2)).toBe(w.text)
+    expect(textMessage(1)).toBeNull()
+
+    // the removal of C takes its message with it
+    fireEvent.click(removeStatement(3))
+    confirmRemove()
+    expect(blocks()).toHaveLength(2)
+    expect(textMessage(2)).toBe(w.text)
+    expect(groupEl().querySelectorAll('fieldset ul')).toHaveLength(0)
+
+    // the added statement has none
+    fireEvent.click(addStatement())
+    expect(blocks()).toHaveLength(3)
+    expect(textMessage(3)).toBeNull()
+    expectNoMessage(3)
+    expect(textMessage(2)).toBe(w.text)
+
+    // the next Save: every message and mark is gone before the check runs again, and a message
+    // comes back only for what the check finds
+    await press()
+    await waitFor(() => expect(checks).toHaveLength(2))
+    expect(checks[1]).toEqual({ 'payload.statements[2].text': ['REQUIRED'] })
+    await waitFor(() => expect(marked()).toEqual(['text 3']))
+    expect(textMessage(2)).toBeNull()
+    expect(textMessage(3)).toBe(w.text)
+    expect(
+      groupEl().querySelectorAll('[role="alert"], [aria-live]'),
+    ).toHaveLength(0)
+    expect(writes()).toEqual([])
+  },
+)
+
+test.each(UIS)(
+  "[web-item-true-false/R3-S7] A row's note and the check message share one slot, and the pick clears both, UI language $ui",
+  async ({ ui }) => {
+    const w = await openIn(ui, {
+      allowNotStated: true,
+      statements: [s('A', 'true'), s('D', 'not-stated')],
+    })
+    toggle()
+    expectNote(2, w.reset)
+    await press()
+    await waitFor(() => expect(checks).toHaveLength(1))
+    expect(checks[0]).toEqual({ 'payload.statements[1].answer': ['REQUIRED'] })
+    // one message per row, in the one slot
+    await waitFor(() => expect(answerMessages(2)).toEqual([w.reset]))
+    expect(marked()).toEqual(['radio 2.1'])
+    expect(statusRegion().textContent).toBe('')
+
+    pickAnswer(ui, 2, 0)
+    expectNoMessage(2)
+    expect(answerList(2)).toBeNull()
+    expect(marked()).toEqual([])
+    expect(writes()).toEqual([])
+  },
+)
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S11] Everything the check finds is shown at once, and focus goes once to the first marked control, UI language $ui',
+  async ({ ui }) => {
+    const w = await openIn(ui, {
+      allowNotStated: false,
+      statements: [s('', ''), s('x', ''), s('x', 'true')],
+    })
+    touch()
+    await press()
+    await waitFor(() => expect(checks).toHaveLength(1))
+    expect(writes()).toEqual([])
+    expect(checks[0]).toEqual({
+      'payload.statements[0].text': ['REQUIRED'],
+      'payload.statements[0].answer': ['REQUIRED'],
+      'payload.statements[1].answer': ['REQUIRED'],
+      'payload.statements[2].text': ['INVALID_FORMAT'],
+    })
+    await waitFor(() => expect(marked().length).toBe(4))
+    expect(marked()).toEqual(['text 1', 'radio 1.1', 'radio 2.1', 'text 3'])
+    expect(textMessage(1)).toBe(w.text)
+    expect(answerMessages(1)).toEqual([w.reset])
+    expect(answerMessages(2)).toEqual([w.reset])
+    expect(textMessage(3)).toBe(w.dup)
+    await waitFor(() => expect(document.activeElement).toBe(area(1)))
+    // as many marks as keys: no banner, no error summary
+    expect(banner()).toBeNull()
+    expect(saveButton().textContent).toBe(bundle().items.editor.save)
+    expect(saveButton().disabled).toBe(false)
+    cleanup()
+    checks.length = 0
+
+    // only statement 2 unanswered: focus on the first radio of its group
+    await openIn(ui, {
+      allowNotStated: false,
+      statements: [s('a', 'true'), s('x', ''), s('c', 'true')],
+    })
+    touch()
+    await press()
+    await waitFor(() => expect(document.activeElement).toBe(radios(2)[0]))
+    expect(marked()).toEqual(['radio 2.1'])
+    expect(radios(2)[0].getAttribute('aria-invalid')).toBe('true')
+    expect(radios(2)[1].hasAttribute('aria-invalid')).toBe(false)
+    const group = within(inner(2)).getByRole('group', { name: w.group(2) })
+    expect(group).toBe(inner(2).querySelector('fieldset'))
+    // the radio's description is the message
+    const described = document.getElementById(
+      radios(2)[0].getAttribute('aria-describedby')!,
+    )!
+    expect(described.textContent).toBe(w.reset)
+    expect(banner()).toBeNull()
+    cleanup()
+    checks.length = 0
+
+    // only statement 3 repeating: focus on its text area
+    await openIn(ui, {
+      allowNotStated: false,
+      statements: [s('a', 'true'), s('x', 'true'), s('x', 'true')],
+    })
+    touch()
+    await press()
+    await waitFor(() => expect(document.activeElement).toBe(area(3)))
+    expect(marked()).toEqual(['text 3'])
+    expect(textMessage(3)).toBe(w.dup)
+    expect(banner()).toBeNull()
+  },
+)
+
+const invalid = (errors: { field: string; code: string }[]) =>
+  new Response(
+    JSON.stringify({ status: 400, code: 'VALIDATION_FAILED', errors }),
+    { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+
+test('[web-item-true-false/R3-S13] A radio-group key and an unplaceable key give two keys and one mark, so the footer banner is shown', async () => {
+  await openSaved(
+    {
+      allowNotStated: false,
+      statements: [s('a', 'true'), s('b', 'false')],
+    },
+    {
+      [patch]: () =>
+        invalid([
+          { field: 'payload.statements[0].answer', code: 'INVALID_FORMAT' },
+          { field: 'payload.allowNotStated', code: 'INVALID_TYPE' },
+        ]),
+    },
+  )
+  touch()
+  await press()
+  await waitFor(() => expect(banner()).not.toBeNull())
+  expect(banner()!.textContent).toBe(en.errors.VALIDATION_FAILED)
+  expect(answerMessages(1)).toEqual([W.en.other])
+  // one mark for its one key, every radio described
+  expect(marked()).toEqual(['radio 1.1'])
+  for (const input of radios(1)) {
+    expect(input.getAttribute('aria-describedby')).toBe(answerList(1)!.id)
+  }
+  await waitFor(() => expect(document.activeElement).toBe(radios(1)[0]))
+  expectNoMessage(2)
+  expect(writes()).toEqual([patch])
+})
+
+test.each([
+  [{ field: 'payload.statements[9].text', code: 'REQUIRED' }],
+  [{ field: 'payload', code: 'UNKNOWN_FIELD' }],
+  [{ field: 'payload.allowNotStated', code: 'INVALID_TYPE' }],
+  [{ field: 'payload', code: 'INVALID_FORMAT' }],
+])(
+  '[web-item-true-false/R3-S13] A key the Editor cannot place marks no control and shows the banner: %j',
+  async (error) => {
+    await openSaved(
+      { allowNotStated: false, statements: [s('a', 'true'), s('b', 'true')] },
+      { [patch]: () => invalid([error]) },
+    )
+    touch()
+    await press()
+    await waitFor(() => expect(banner()).not.toBeNull())
+    expect(banner()!.textContent).toBe(en.errors.VALIDATION_FAILED)
+    expect(marked()).toEqual([])
+    expect(groupEl().querySelectorAll('ul')).toHaveLength(0)
+    await waitFor(() => expect(document.activeElement).toBe(saveButton()))
+  },
+)
+
+test('[web-item-true-false/R3-S13] The Editor reads only its errors prop and the rows: the same keys give the same message', () => {
+  const props = (errors: Record<string, string[]>) => (
+    <TrueFalseEditor
+      payload={{
+        allowNotStated: false,
+        statements: [s('a', 'true'), s('a', 'true')],
+      }}
+      onChange={() => {}}
+      errors={errors}
+      lang="en"
+      onBusy={() => {}}
+      registerCheck={() => {}}
+    />
+  )
+  const view = render(props({}))
+  expect(view.container.querySelector('ul')).toBeNull()
+  view.rerender(props({ 'payload.statements[1].text': ['INVALID_FORMAT'] }))
+  const message = screen.getByText(W.en.dup)
+  expect(message.closest('[aria-invalid]')).toBeNull()
+  const areas = screen.getAllByRole('textbox') as HTMLTextAreaElement[]
+  expect(areas[1].getAttribute('aria-invalid')).toBe('true')
+  expect(areas[0].hasAttribute('aria-invalid')).toBe(false)
+  expect(
+    document.getElementById(areas[1].getAttribute('aria-describedby')!),
+  ).toBe(message)
+})
+
+test('[web-item-true-false/R3-S14] A 400 that arrives after a statement was moved or removed during the Save is mapped by the ids of the Save press', async () => {
+  let release: (response: Response) => void = () => {}
+  const held = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  await openSaved(
+    {
+      allowNotStated: false,
+      statements: [s('A', 'true'), s('B', 'false'), s('C', 'true')],
+    },
+    { [patch]: () => held },
+  )
+  touch()
+  await press()
+  await waitFor(() => expect(writes()).toEqual([patch]))
+  expect(checks).toEqual([null])
+
+  // while it is in flight: remove B, then move A down (the statements now read C, A)
+  fireEvent.click(removeStatement(2))
+  confirmRemove()
+  fireEvent.click(down(1))
+  expect(texts()).toEqual(['C', 'A'])
+
+  release(
+    invalid([
+      { field: 'payload.statements[0].text', code: 'REQUIRED' },
+      { field: 'payload.statements[1].answer', code: 'REQUIRED' },
+    ]),
+  )
+  // the key of statement 0 finds A by its id: its message follows A, which is second now
+  await waitFor(() => expect(textMessage(2)).toBe(W.en.text))
+  expect(textMessage(1)).toBeNull()
+  expect(marked()).toEqual(['text 2'])
+  await waitFor(() => expect(document.activeElement).toBe(area(2)))
+  // B's key found its statement gone: one mark for two keys shows the banner beside the message
+  await waitFor(() => expect(banner()).not.toBeNull())
+  expect(banner()!.textContent).toBe(en.errors.VALIDATION_FAILED)
+  expect(answerList(1)).toBeNull()
+  expect(answerList(2)).toBeNull()
+  // the texts and the order stay, the controls stay enabled, no second request
+  expect(texts()).toEqual(['C', 'A'])
+  expect(addStatement().disabled).toBe(false)
+  expect(writes()).toEqual([patch])
+})
+
+test('[web-item-true-false/R3-S14] The controls stay enabled while the PATCH is in flight', async () => {
+  const held = new Promise<Response>(() => {})
+  await openSaved(
+    {
+      allowNotStated: false,
+      statements: [s('A', 'true'), s('B', 'false'), s('C', 'true')],
+    },
+    { [patch]: () => held },
+  )
+  touch()
+  await press()
+  await waitFor(() => expect(writes()).toEqual([patch]))
+  expect(addStatement().disabled).toBe(false)
+  expect(removeStatement(2).disabled).toBe(false)
+  expect(up(2).disabled).toBe(false)
+  expect(down(2).disabled).toBe(false)
+  expect(setting().disabled).toBe(false)
+})
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S18] The status is emptied silently when its last note is gone and when a Save check runs, UI language $ui',
+  async ({ ui }) => {
+    const w = await openIn(ui, {
+      allowNotStated: true,
+      statements: [s('A', 'not-stated'), s('B', 'not-stated'), s('C', 'true')],
+    })
+    toggle()
+    expect(statusRegion().textContent).toBe(w.say(2))
+    toggle()
+    const region = statusRegion()
+    const watch = new MutationObserver(() => {})
+    watch.observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    })
+    // the pick for A: B's note stays, so does the text
+    pickAnswer(ui, 1, 0)
+    expect(statusRegion().textContent).toBe(w.say(2))
+    expect(watch.takeRecords()).toEqual([])
+    // the pick for B, the last note: the text is empty, and the emptying is not announced as
+    // a line (the node holds nothing)
+    pickAnswer(ui, 2, 0)
+    expect(statusRegion().textContent).toBe('')
+    expect(noMarks()).toBe(true)
+    watch.disconnect()
+
+    // the later switch-off says its line plain, with no trailing no-break space
+    pickAnswer(ui, 3, 2)
+    toggle()
+    expect(statusRegion().textContent).toBe(w.say(1))
+    expect(statusRegion().textContent.endsWith(NBSP)).toBe(false)
+    expectNote(3, w.reset)
+  },
+)
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S18] A removal of the last noted row empties the status silently, UI language $ui',
+  async ({ ui }) => {
+    const w = await openIn(ui, {
+      allowNotStated: true,
+      statements: [s('A', 'not-stated'), s('B', 'not-stated'), s('C', 'true')],
+    })
+    toggle()
+    toggle()
+    pickAnswer(ui, 2, 0)
+    expect(statusRegion().textContent).toBe(w.say(2))
+    // only A is noted now: its removal takes the note and empties the status
+    fireEvent.click(removeStatement(1))
+    confirmRemove()
+    expect(blocks()).toHaveLength(2)
+    expect(statusRegion().textContent).toBe('')
+    expect(noMarks()).toBe(true)
+    // the notes follow the row id, not the index: a second switch-off notes the new row
+    pickAnswer(ui, 1, 2)
+    toggle()
+    expect(statusRegion().textContent).toBe(w.say(1))
+    expectNote(1, w.reset)
+  },
+)
+
+test.each(UIS)(
+  '[web-item-true-false/R3-S18] The Save check empties the status at once and the messages stand in the same slot as the notes, UI language $ui',
+  async ({ ui }) => {
+    const w = await openIn(ui, {
+      allowNotStated: true,
+      statements: [s('A', 'not-stated'), s('B', 'not-stated'), s('C', 'true')],
+    })
+    toggle()
+    expect(statusRegion().textContent).toBe(w.say(2))
+    await press()
+    await waitFor(() => expect(checks).toHaveLength(1))
+    expect(checks[0]).toEqual({
+      'payload.statements[0].answer': ['REQUIRED'],
+      'payload.statements[1].answer': ['REQUIRED'],
+    })
+    expect(statusRegion().textContent).toBe('')
+    expect(answerMessages(1)).toEqual([w.reset])
+    expect(answerMessages(2)).toEqual([w.reset])
+    expect(marked()).toEqual(['radio 1.1', 'radio 2.1'])
+    expect(writes()).toEqual([])
+  },
+)
