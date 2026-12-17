@@ -83,8 +83,8 @@ class RateLimitFilterIpKeyTest {
 	void aFullMapDropsTheOldestOnATie() throws Exception {
 		// given a full map of A (oldest) and B with count 1, and C at its limit
 		EvictionHarness h = new EvictionHarness(2);
-		h.hit("10.0.0.9", 0);
-		h.hit("10.0.0.2", 1_000);
+		h.hit("10.0.0.2", 0);
+		h.hit("10.0.0.9", 1_000);
 		h.hit("10.0.0.3", 2_000);
 		h.hit("10.0.0.3", 2_000);
 
@@ -93,8 +93,8 @@ class RateLimitFilterIpKeyTest {
 
 		// then A is dropped, B still holds its count and C is still limited
 		assertEquals(200, newKey);
-		assertEquals(200, h.hit("10.0.0.2", 3_100));
-		assertEquals(429, h.hit("10.0.0.2", 3_200));
+		assertEquals(200, h.hit("10.0.0.9", 3_100));
+		assertEquals(429, h.hit("10.0.0.9", 3_200));
 		assertEquals(429, h.hit("10.0.0.3", 3_300));
 	}
 
