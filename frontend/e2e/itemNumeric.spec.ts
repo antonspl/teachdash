@@ -854,12 +854,28 @@ for (const run of layoutRuns) {
       near(two.y - bottom(one), space.section)
       // "Add question" and its counter are `--space-group` apart
       const add = await rectOf(addQuestion(page, lang))
-      const counter = await rectOf(
-        pane(page, lang).getByText(
-          lang === 'ru' ? /^Вопросов: / : /^Questions: /,
-        ),
+      // (or `--space-inline` under it when the row wraps, by the widths: the button, the gap
+      // and the counter's own text against the row)
+      const counterText = pane(page, lang).getByText(
+        lang === 'ru' ? /^Вопросов: / : /^Questions: /,
       )
-      near(counter.x - right(add), space.group)
+      const counter = await rectOf(counterText)
+      const rowWidth = (
+        await rectOf(addQuestion(page, lang).locator('xpath=..'))
+      ).width
+      const counterWidth = await counterText.evaluate((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        return range.getBoundingClientRect().width
+      })
+      const rowNeeded = add.width + space.group + counterWidth
+      if (rowNeeded > rowWidth + 1) {
+        expect(counter.y).toBeGreaterThanOrEqual(bottom(add) - 1)
+        near(counter.y - bottom(add), space.inline)
+        near(counter.x, add.x)
+      } else if (rowNeeded < rowWidth - 1) {
+        near(counter.x - right(add), space.group)
+      }
     }
 
     // when the editor is shown, then the layout is the one of the width of the container
