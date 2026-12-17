@@ -212,6 +212,13 @@ public class AnswerRepository {
 				.list();
 	}
 
+	public void lockItem(UUID itemId) {
+		jdbc.sql("select id from items where id = :itemId for update")
+				.param("itemId", itemId)
+				.query(UUID.class)
+				.list();
+	}
+
 	public int deleteByItem(UUID itemId) {
 		return jdbc.sql("delete from answers where item_id = :itemId")
 				.param("itemId", itemId)
