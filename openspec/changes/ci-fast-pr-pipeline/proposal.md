@@ -15,7 +15,7 @@ Decided by the main agent on the engineer's delegation (unattended; each is the 
 
 - Main agent's reading of decision 2: point 3 comes first. If the full backend suite then fits the target (the `Test` step at most 240 s on the PR's CI run, the median of the last 3 runs of this branch), the `slow` tag and `prTest` of point 2 are not added and every backend test keeps running on PRs. They are the fallback only if the target is missed. A test whose wait cannot be replaced without weakening what its scenario checks stays as it is (weakening is a stop-list item).
 - D-a Backend image in CI: a CI-only `backend/Dockerfile.ci` plus the compose override `infra/docker-compose.ci.yml`, jar built on the runner with the Gradle cache; `Acquire::Retries` added to the shared `backend/Dockerfile` (behaviour unchanged). Undo: delete the two CI files.
-- D-b e2e limits: job 35 min, step `Run Playwright` 15 min per matrix job; measured on the first dispatch run, recorded in Proofs, adjusted if needed.
+- D-b e2e limits: job 35 min, step `Run Playwright` 20 min per matrix job (raised from 15: phone-safari took 12m53s on the first dispatch run, near 15).
 - D-c Red main: a new script `scripts/flow/main-red` with tests in `scripts/flow/test`; one issue per failed backend test, one per failed step for everything else (Playwright included: per matrix job and step); no milestone; label `area:devops` only if it exists. `flake` is not changed.
 - D-d Only `ci-ok` stays a required check; no ruleset change.
 - D-e `ci-ok` on a push to `main` needs all jobs, e2e included.
@@ -29,7 +29,7 @@ Decided by the main agent on the engineer's delegation (unattended; each is the 
 Spec critique decisions (round 1, decided by the main agent on the engineer's delegation, unattended):
 
 - F1: the e2e stack command is `docker compose -f compose.yaml -f infra/docker-compose.ci.yml`, the same files in the logs step; the override's build context is relative to the repo root.
-- F2: the e2e job limit is 35 min (D-b: job 35, `Run Playwright` 15).
+- F2: the e2e job limit is 35 min (D-b: job 35, `Run Playwright` 20).
 - F3: `LiveEventClosingApiTest` is pinned to `teachdash.live.heartbeat=2s` with `@TestPropertySource`, so its Retry-After assertions keep their meaning.
 - F4: the only target is the `Test` step at most 240 s (median of the last 3 runs of this branch); it decides the D-h fallback.
 - F5: the push-only `main-red` condition first runs for real on `main` (Risks); a test case covers a merged-PR lookup that returns nothing.
