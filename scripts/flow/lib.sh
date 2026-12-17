@@ -633,3 +633,17 @@ commit_of() {
   fi
   git rev-parse --verify -q "$1^{commit}" 2>/dev/null || true
 }
+
+# Reduces a test name to [A-Za-z0-9_.$ -]: other characters (a display name starts with `[` here) become a space.
+reduce_name() {
+  tr -c 'A-Za-z0-9_.$ \n-' ' ' | tr -s ' ' | sed -E 's/^ //; s/ +$//' | cut -c1-150
+}
+
+# Extracts the failed tests of a Gradle log as `<Class>.<name>` lines (the simple class name, the
+# reduced display name: everything Gradle prints between `<Class> > ` and ` FAILED`).
+failed_tests() {
+  local tab=$'\t'
+  sed -E "s/^[^${tab}]*${tab}[^${tab}]*${tab}[^ ]* //" |
+    sed -nE "s/^([A-Za-z0-9_.\$]+) > (.+) FAILED\$/\\1${tab}\\2/p" |
+    awk -F'\t' '{ n = split($1, p, "."); print p[n] "." $2 }' | reduce_name | sed -E 's/^([^. ]+)\. /\1./' | sort -u
+}
