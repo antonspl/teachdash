@@ -111,12 +111,27 @@
   color: var(--color-text-muted);
 }
 
+/* The radios, then the answer message under them. */
+.answerBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-adjacent);
+  min-inline-size: 0;
+}
+
 /* `--space-inline` between radios on a line and between wrapped lines. */
 .radios {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-inline);
   min-inline-size: 0;
+}
+
+/* The Add row with the list-level message and the status under it. */
+.listEnd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-group);
 }
 
 .addRow {
