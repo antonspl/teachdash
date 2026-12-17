@@ -330,9 +330,13 @@ export function ItemPicker({
   }
 
   // A panel whose button had scrolled out, locked, is brought back when focus returns to it.
-  function onPanelFocus() {
+  // A tap on an entry focuses it on pointerdown: scrolling then moves the page before the
+  // click, which misses. Focus that moves inside the panel keeps the page where it is.
+  function onPanelFocus(event: FocusEvent<HTMLDivElement>) {
     const anchor = trigger.current
-    if (!anchor) return
+    if (!anchor || pressingPanel.current) return
+    const from = event.relatedTarget
+    if (from instanceof Node && event.currentTarget.contains(from)) return
     const width = document.documentElement.clientWidth
     const height = document.documentElement.clientHeight
     if (
