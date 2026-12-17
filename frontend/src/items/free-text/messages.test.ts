@@ -140,3 +140,9 @@ test('[web-item-free-text/R2-S6] The order message is chosen from the snapshot o
       .maxLength?.key,
   ).toBe('items.freeText.errors.maxLength.BELOW_MIN')
 })
+
+test('[web-item-free-text/R2-S2] A limit of U+001F alone is not blank: it is INVALID_TYPE, as emittedLimit sends it', () => {
+  expect(freeTextErrors(snap({ minLength: '\u001F' }))).toEqual({
+    'payload.minLength': ['INVALID_TYPE'],
+  })
+})
