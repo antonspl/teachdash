@@ -2,10 +2,10 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add the stub for the new constructor and accessor in `PermanentJobFailure` so the tests compile (`STUB`: the constructor stores nothing and the worker ignores the code); verify the existing tests still pass
-- [ ] 1.2 In `JobWorkerRetryTest` add one test per scenario R2-S9 and R2-S10 (R2-S10 covers null and empty codes) with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
-- [ ] 1.3 Change the THEN value from the class names to `MAIL_NOT_CONFIGURED` and `MAIL_REJECTED` in `MailNotConfiguredTest`, `MailNoSenderTest`, `AdminMailedLinksNoHostTest`, `MailQueueTest` (its `assertNotEquals` too); edit the comment at `AdminMailedLinksNoHostTest:43` to the code; the `@DisplayName` of `MailQueueTest` at :134 stays, it equals the mail/R2-S4 title; no other line changes; verify they fail at their THEN step
-- [ ] 1.4 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify only the tests of 1.2 and 1.3 fail
+- [x] 1.1 Add the stub for the new constructor and accessor in `PermanentJobFailure` so the tests compile (`STUB`: the constructor stores nothing and the worker ignores the code); verify the existing tests still pass
+- [x] 1.2 In `JobWorkerRetryTest` add one test per scenario R2-S9 and R2-S10 (R2-S10 covers null and empty codes) with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; verify each fails at its THEN step
+- [x] 1.3 Change the THEN value from the class names to `MAIL_NOT_CONFIGURED` and `MAIL_REJECTED` in `MailNotConfiguredTest`, `MailNoSenderTest`, `AdminMailedLinksNoHostTest`, `MailQueueTest` (its `assertNotEquals` too); edit the comment at `AdminMailedLinksNoHostTest:43` to the code; the `@DisplayName` of `MailQueueTest` at :134 stays, it equals the mail/R2-S4 title; no other line changes; verify they fail at their THEN step
+- [x] 1.4 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify only the tests of 1.2 and 1.3 fail
 
 ## 2. Test review
 

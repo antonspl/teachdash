@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,7 +23,7 @@ import com.teachdash.jobs.support.JobMetrics;
 import com.teachdash.jobs.support.JobRows;
 import com.teachdash.jobs.support.JobTest;
 
-/** jobs R2-S1 to R2-S8: retry, failure, erasure, the counter and housekeeping. */
+/** jobs R2-S1 to R2-S10: retry, failure, erasure, the counter and housekeeping. */
 class JobWorkerRetryTest extends JobTest {
 
 	private static final String SECRET = "secret-link-123";
@@ -253,6 +255,56 @@ class JobWorkerRetryTest extends JobTest {
 		assertTrue(rows.exists(failedOnBoundary));
 		assertTrue(rows.exists(queued));
 		assertTrue(rows.exists(running));
+	}
+
+	@Test
+	@DisplayName("[jobs/R2-S9] A permanent failure with a code stores the code and never its message")
+	void permanentFailureWithCodeStoresCode() {
+		// given
+		UUID id = rows.insert(JobRows.job("echo").payload("{\"link\":\"" + SECRET + "\"}"));
+		echo.throwing(() -> new PermanentJobFailure("cannot open " + SECRET, "SAMPLE_CODE"));
+
+		try (JobLogCapture logs = new JobLogCapture()) {
+			// when
+			worker.runDue();
+
+			// then
+			JobRows.Row row = rows.read(id);
+			assertEquals("failed", row.status());
+			assertEquals(1, row.attempts());
+			assertNotNull(row.finishedAt());
+			assertEquals("SAMPLE_CODE", row.lastError());
+			assertTrue(logs.text().contains("SAMPLE_CODE"), "the finish log line does not hold the code");
+			assertFalse(logs.text().contains(SECRET), "a log line carries the payload text");
+			assertFalse(String.valueOf(row.lastError()).contains(SECRET));
+		}
+
+		// when
+		testClock().advance(Duration.ofDays(1));
+		worker.runDue();
+
+		// then
+		assertEquals(1, echo.calls().size());
+	}
+
+	@Test
+	@DisplayName("[jobs/R2-S10] A code that is not upper-case letters, digits and underscores is refused")
+	void malformedCodeIsRefused() {
+		// given
+		List<String> refused = Arrays.asList("lower_case", "HAS SPACE", "1_LEADING_DIGIT", null, "",
+				"a sentence holding " + SECRET);
+
+		for (String code : refused) {
+			// when
+			IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+					() -> new PermanentJobFailure("message", code));
+
+			// then
+			if (code != null && !code.isEmpty()) {
+				assertFalse(String.valueOf(refusal.getMessage()).contains(code), "the message holds the code " + code);
+			}
+		}
+		assertEquals("MAIL_REJECTED", new PermanentJobFailure("message", "MAIL_REJECTED").errorCode());
 	}
 
 	/** Runs the job again each time it is due, up to the number of runs; the delays after each failed run, in seconds. */

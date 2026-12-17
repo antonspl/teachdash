@@ -40,11 +40,11 @@ class AdminMailedLinksNoHostTest extends SmtpModeTest {
 		// and the teacher exists
 		assertEquals(1, jdbc.sql("select count(*) from users where lower(email) = :email")
 				.param("email", email).query(Long.class).single());
-		// and the job is failed with last_error MailNotConfiguredException and its payload erased
+		// and the job is failed with last_error MAIL_NOT_CONFIGURED and its payload erased
 		List<JobRows.Row> jobs = jobsFor(email);
 		assertEquals(1, jobs.size());
 		assertEquals("failed", jobs.get(0).status());
-		assertEquals("MailNotConfiguredException", jobs.get(0).lastError());
+		assertEquals("MAIL_NOT_CONFIGURED", jobs.get(0).lastError());
 		assertEquals(0, jobs.get(0).payload().size());
 		// and no mail is sent
 		assertEquals(0, sender.calls());
