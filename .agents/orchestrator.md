@@ -141,8 +141,8 @@ agents' commits after reading the report (the flow scripts push too).
     writes the excerpt; the others run after it.
   - Slices aim for an agent context under about 150k. Per slice the
     `frontend-implementer` runs targeted Playwright. After the last slice, before the
-    final shots, the `test-runner` runs the full suite on all 3 projects; the main agent
-    reads its summary.
+    final shots, the `test-runner` runs the full suite on all 3 projects locally (CI runs no
+    e2e on a PR; it runs after the merge); the main agent reads its summary.
   - After the main UI slice, the main agent gives the engineer the folder path of the
     working shots (`frontend/screenshots/<change-name>/working/`, from the
     `frontend-implementer`'s report).
