@@ -742,7 +742,7 @@ test.each([{ ui: 'en' as const }, { ui: 'ru' as const }])(
     expect(counter().textContent).toBe(
       ui === 'ru' ? 'Утверждений: 3 из 25' : 'Statements: 3 of 25',
     )
-    expect(document.activeElement).toBe(area(3))
+    await waitFor(() => expect(document.activeElement).toBe(area(3)))
     expect(document.activeElement).not.toBe(document.body)
     // no message, no mark, nothing announced, no request
     expect(groupEl().querySelector('[aria-invalid]')).toBeNull()
