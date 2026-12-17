@@ -125,7 +125,9 @@ function TrueFalseView({
                     })
                   }
                 />
-                <span>{t(key)}</span>
+                <span lang={i18n.resolvedLanguage ?? i18n.language}>
+                  {t(key)}
+                </span>
               </label>
             ))}
           </div>
