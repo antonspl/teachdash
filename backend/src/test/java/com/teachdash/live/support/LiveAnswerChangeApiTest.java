@@ -217,13 +217,13 @@ public abstract class LiveAnswerChangeApiTest extends LiveEventApiTest {
 
 	/** No event follows for a few heartbeats. */
 	protected void assertNoMoreEvents(SseStream stream) {
-		List<Item> after = stream.readFor(heartbeat.multipliedBy(2));
+		List<Item> after = readQuiet(stream);
 		assertTrue(eventsOf(after).isEmpty(), after.toString());
 	}
 
 	/** Nothing but keepalive comments arrive for a few heartbeats. */
 	protected void assertOnlyKeepalives(SseStream stream) {
-		List<Item> items = stream.readFor(heartbeat.multipliedBy(2));
+		List<Item> items = readQuiet(stream);
 		assertTrue(eventsOf(items).isEmpty(), items.toString());
 		assertTrue(items.stream().allMatch(Comment.class::isInstance), items.toString());
 		assertFalse(items.isEmpty(), "keepalive comments came");

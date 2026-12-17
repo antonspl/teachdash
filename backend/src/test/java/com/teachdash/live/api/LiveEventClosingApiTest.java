@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.test.context.TestPropertySource;
 
 import com.teachdash.live.support.LiveEventApiTest;
 import com.teachdash.live.support.SseStream;
@@ -31,6 +32,7 @@ import com.teachdash.support.TestClient;
 import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 
+@TestPropertySource(properties = "teachdash.live.heartbeat=2s")
 class LiveEventClosingApiTest extends LiveEventApiTest {
 
 	@Autowired

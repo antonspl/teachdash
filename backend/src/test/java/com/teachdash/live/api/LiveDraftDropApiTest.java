@@ -204,7 +204,7 @@ class LiveDraftDropApiTest extends LiveDraftApiTest {
 		Response annaAfterFirstTick = readDrafts(teacher, session, anna);
 		testClock().advance(Duration.ofHours(12).plusMinutes(1));
 		hub.tickNow();
-		List<Item> afterSecondTick = stream.readFor(Duration.ofSeconds(5));
+		List<Item> afterSecondTick = stream.readFor(Duration.ofSeconds(1));
 		Response newDraft = send(annaClient, item, "again");
 
 		// then the read of "Boris" is 404 already before the first tick

@@ -151,7 +151,7 @@ class LiveEventAnswerApiTest extends LiveEventApiTest {
 		assertEquals("NOT_FOUND", unknown.jsonPath().getString("code"));
 		// and the teacher's stream receives no answer-saved for any of them, only keepalive comments
 		teacherStream.awaitEvent("state");
-		List<Item> items = teacherStream.readFor(heartbeat.multipliedBy(2));
+		List<Item> items = readQuiet(teacherStream);
 		assertTrue(eventsOf(items).isEmpty(), items.toString());
 		assertTrue(items.stream().allMatch(Comment.class::isInstance), items.toString());
 		assertFalse(items.isEmpty(), "keepalive comments came");
@@ -192,7 +192,7 @@ class LiveEventAnswerApiTest extends LiveEventApiTest {
 		assertEquals(3, countRows("answers"));
 		// and the teacher's stream receives no answer-saved for them
 		firstStream.awaitEvent("state");
-		List<Item> seen = firstStream.readFor(heartbeat.multipliedBy(2));
+		List<Item> seen = readQuiet(firstStream);
 		assertTrue(eventsOf(seen).stream().noneMatch(event -> "answer-saved".equals(event.name())), seen.toString());
 	}
 
@@ -218,7 +218,7 @@ class LiveEventAnswerApiTest extends LiveEventApiTest {
 		submitted.then().statusCode(200);
 		nextStream.awaitEvent("state");
 		assertSaved(nextStream.awaitEvent(), anna, item);
-		List<Item> after = nextStream.readFor(heartbeat.multipliedBy(2));
+		List<Item> after = readQuiet(nextStream);
 		assertTrue(eventsOf(after).isEmpty(), after.toString());
 	}
 
@@ -279,7 +279,7 @@ class LiveEventAnswerApiTest extends LiveEventApiTest {
 				.single());
 		// and the teacher's stream receives exactly one answer-saved, for the committed item
 		assertSaved(teacherStream.awaitEvent(), anna, committed);
-		List<Item> after = teacherStream.readFor(heartbeat.multipliedBy(2));
+		List<Item> after = readQuiet(teacherStream);
 		assertTrue(eventsOf(after).isEmpty(), after.toString());
 	}
 

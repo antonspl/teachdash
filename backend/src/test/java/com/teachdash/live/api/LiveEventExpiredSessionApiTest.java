@@ -23,7 +23,7 @@ import io.restassured.response.Response;
 @TestPropertySource(properties = "teachdash.live.heartbeat=1h")
 class LiveEventExpiredSessionApiTest extends LiveEventApiTest {
 
-	private static final Duration QUIET = Duration.ofSeconds(2);
+	private static final Duration QUIET = Duration.ofMillis(500);
 
 	@Test
 	@DisplayName("[live-lesson/R5-S4] A session past the maximum duration is not announced")

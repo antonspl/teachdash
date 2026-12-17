@@ -152,7 +152,7 @@ class LiveEventStreamApiTest extends LiveEventApiTest {
 		}
 		// and teacher B's stream receives no ended and stays open
 		otherTeacher.awaitEvent("state");
-		List<Item> other = otherTeacher.readFor(heartbeat.multipliedBy(2));
+		List<Item> other = readQuiet(otherTeacher);
 		assertTrue(other.stream().noneMatch(Event.class::isInstance), other.toString());
 		assertFalse(other.stream().anyMatch(SseStream.Closed.class::isInstance));
 	}
@@ -179,7 +179,7 @@ class LiveEventStreamApiTest extends LiveEventApiTest {
 		for (SseStream stream : List.of(numeric, text)) {
 			assertEquals(200, stream.status());
 			assertState(stream.awaitEvent(), session, english.lesson());
-			List<Item> after = stream.readFor(heartbeat.multipliedBy(2));
+			List<Item> after = readQuiet(stream);
 			assertTrue(after.stream().noneMatch(Event.class::isInstance), after.toString());
 		}
 	}
