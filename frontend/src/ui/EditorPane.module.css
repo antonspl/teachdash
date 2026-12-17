@@ -27,7 +27,7 @@
 /* A field scrolled into view stops a little short of the window's edge, so that its focus ring
    and the padding of its row are clear of the bars too, and a whole-pixel scroll position leaves
    no fraction of it clipped. */
-.view :is(input, textarea, select) {
+.view :is(input, textarea, select, label) {
   scroll-margin-block: var(--space-adjacent);
 }
 

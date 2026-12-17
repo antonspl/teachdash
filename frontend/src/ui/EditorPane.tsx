@@ -580,7 +580,13 @@ function keepFieldClear(event: FocusEvent<HTMLElement>) {
     field instanceof HTMLTextAreaElement ||
     field instanceof HTMLSelectElement
   ) {
-    field.scrollIntoView({ block: 'nearest' })
+    // The box of a radio or a checkbox is only the first line of its row: reveal the whole row.
+    const row =
+      field instanceof HTMLInputElement &&
+      (field.type === 'radio' || field.type === 'checkbox')
+        ? field.closest('label')
+        : null
+    ;(row ?? field).scrollIntoView({ block: 'nearest' })
   }
 }
 
