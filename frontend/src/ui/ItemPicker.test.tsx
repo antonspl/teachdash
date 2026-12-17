@@ -146,7 +146,7 @@ test('[web-content-items/R2-S1] The closed picker is the quiet "Add item" with a
   ).toBeNull()
 })
 
-test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent right of the button, top aligned, with eight entries, Theory having focus', () => {
+test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent right of the button, top aligned, with nine entries, Theory having focus', () => {
   setWide(true)
   render(<Harness />)
   open()
@@ -160,7 +160,7 @@ test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent 
   expect(floating.style.top).toBe('200px')
   expect(floating.dataset.side).toBe('below')
   const buttons = within(list).getAllByRole('button')
-  expect(buttons).toHaveLength(8)
+  expect(buttons).toHaveLength(9)
   expect(buttons[0].textContent).toContain(en.items.types.theory.full)
   expect(buttons[0].textContent).toContain(en.items.types.theory.description)
   expect(buttons[0].querySelector('svg')).not.toBeNull()
@@ -185,6 +185,9 @@ test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent 
   expect(buttons[7].textContent).toContain(en.items.types.matching.full)
   expect(buttons[7].textContent).toContain(en.items.types.matching.description)
   expect(buttons[7].querySelector('svg')).not.toBeNull()
+  expect(buttons[8].textContent).toContain(en.items.types.reorder.full)
+  expect(buttons[8].textContent).toContain(en.items.types.reorder.description)
+  expect(buttons[8].querySelector('svg')).not.toBeNull()
   expect(document.activeElement).toBe(buttons[0])
   // the entries sit under their group labels, each in a nested list named by its label
   const nested = within(list).getAllByRole('list')
@@ -228,6 +231,11 @@ test('[web-content-items/R2-S2] From 64rem the popover opens one space-adjacent 
     within(list)
       .getByRole('list', { name: en.items.groups.orderMatch })
       .contains(buttons[7]),
+  ).toBe(true)
+  expect(
+    within(list)
+      .getByRole('list', { name: en.items.groups.orderMatch })
+      .contains(buttons[8]),
   ).toBe(true)
 })
 
@@ -393,7 +401,7 @@ test('[web-content-items/R2-S20] The panel follows its button in the DOM, so Tab
   const controls = Array.from(document.querySelectorAll('button')).map(
     (button) => button.textContent,
   )
-  expect(controls.slice(0, 10)).toEqual([
+  expect(controls.slice(0, 11)).toEqual([
     'Row',
     en.items.add,
     expect.stringContaining(en.items.types.theory.full),
@@ -404,6 +412,7 @@ test('[web-content-items/R2-S20] The panel follows its button in the DOM, so Tab
     expect.stringContaining(en.items.types.numeric.full),
     expect.stringContaining(en.items.types.freeText.full),
     expect.stringContaining(en.items.types.matching.full),
+    expect.stringContaining(en.items.types.reorder.full),
   ])
   expect(controls.at(-1)).toBe('Next')
   // Enter and Space are the native button's: only a click picks, a key down alone does not
@@ -541,6 +550,7 @@ test('The picker names and describes its types in Russian', async () => {
     numeric,
     freeText,
     matching,
+    reorder,
   ] = within(list).getAllByRole('button')
   expect(theory.textContent).toContain(ru.items.types.theory.description)
   expect(gapFill.textContent).toContain(ru.items.types.gapFill.description)
@@ -555,6 +565,8 @@ test('The picker names and describes its types in Russian', async () => {
   expect(freeText.textContent).toContain(ru.items.types.freeText.description)
   expect(matching.textContent).toContain(ru.items.types.matching.full)
   expect(matching.textContent).toContain(ru.items.types.matching.description)
+  expect(reorder.textContent).toContain(ru.items.types.reorder.full)
+  expect(reorder.textContent).toContain(ru.items.types.reorder.description)
   expect(
     within(list)
       .getByRole('list', { name: ru.items.groups.material })
@@ -594,6 +606,11 @@ test('The picker names and describes its types in Russian', async () => {
     within(list)
       .getByRole('list', { name: ru.items.groups.orderMatch })
       .contains(matching),
+  ).toBe(true)
+  expect(
+    within(list)
+      .getByRole('list', { name: ru.items.groups.orderMatch })
+      .contains(reorder),
   ).toBe(true)
 })
 
@@ -756,6 +773,7 @@ test('[web-content-items/R7-S17] An entry whose code is in no catalogue group is
     'numeric',
     'free-text',
     'true-false',
+    'reorder',
   ])
 })
 
@@ -853,5 +871,6 @@ test('[web-content-items/R12-S9] A later type issue only adds its registry entry
     'numeric',
     'free-text',
     'true-false',
+    'reorder',
   ])
 })
