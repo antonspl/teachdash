@@ -100,14 +100,13 @@ const textOf = (page: Page, number: number, lang: Lang = 'en') =>
     name: name(copy(lang).items.trueFalse.statementName, { number }),
     exact: true,
   })
-// The fieldset named by its legend and the row heading, "Correct answer, Statement 1". Chromium
-// puts a space before the comma that the legend's visually hidden span adds (the name reads
-// "Correct answer , Statement 1"), so the comma is matched with an optional space.
+// The fieldset named by its legend and the row heading, "Correct answer, Statement 1". The name is
+// matched exactly: a space before the comma (a CSS change of the hidden comma) fails the test.
 const answerGroup = (page: Page, number: number, lang: Lang = 'en') => {
   const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return pane(page, lang).getByRole('group', {
     name: new RegExp(
-      `^${escape(copy(lang).items.trueFalse.answerLegend)} ?, ${escape(
+      `^${escape(copy(lang).items.trueFalse.answerLegend)}, ${escape(
         name(copy(lang).items.trueFalse.statementHeading, { number }),
       )}$`,
     ),
@@ -1013,6 +1012,49 @@ test('[web-item-true-false/R3-S16] Twenty-five blank statements keep the footer 
   await last.focus()
   await expect(last).toBeInViewport({ ratio: 1 })
   await expectClear(page, last)
+})
+
+test('[web-item-true-false/R2-S7] "Add statement" scrolls the new row into view with its text area clear of the footer and the tab bar, against the real backend', async ({
+  page,
+  playwright,
+  baseURL,
+}) => {
+  // given a saved item with two statements, the page scrolled to the end (360 CSS px on the
+  // phone projects, 1280 on desktop-chromium)
+  const lesson = await setup(page, playwright, baseURL)
+  const item = await post(page, lesson.itemsPath, {
+    type: 'true-false',
+    payload: {
+      allowNotStated: false,
+      statements: [
+        { text: 'A', answer: 'false' },
+        { text: 'B', answer: 'true' },
+      ],
+    },
+  })
+  await lesson.open(`?item=${item.id}`)
+  await expect(textOf(page, 2)).toBeVisible()
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  )
+  await scrollSettled(page)
+  const sent = recordRequests(page)
+
+  // when the teacher presses "Add statement"
+  await addStatement(page).click()
+
+  // then the third row stands last, its text area is focused and in the window, and no part of
+  // it is under the sticky footer or the tab bar
+  await expect(rowOf(page, 3)).toBeVisible()
+  await expect(textOf(page, 3)).toBeFocused()
+  await expect(textOf(page, 3)).toHaveValue('')
+  await expect(radioOf(page, 3, 'true')).toBeChecked()
+  await expect(radioOf(page, 3, 'false')).not.toBeChecked()
+  await expect(pane(page).locator('[aria-invalid="true"]')).toHaveCount(0)
+  await expect(textOf(page, 3)).toBeInViewport({ ratio: 1 })
+  await expectClear(page, textOf(page, 3))
+  await noSideScroll(page)
+  expect(sent.map((request) => request.url())).toEqual([])
 })
 
 // ---- The View in the preview box, on the lesson preview page and on the student page (R4) ----
