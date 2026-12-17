@@ -60,7 +60,7 @@ within per-type and per-key concurrency limits, retry failed jobs with backoff, 
 - **THEN** startup fails with an error that names the type `echo`
 
 ### Requirement: R2 A failing job is retried with a growing delay, ends failed after the last attempt, and finished jobs can be erased and expire
-On an exception the job SHALL return to `queued` with `run_at` = now + 30 s * 2^(attempts-1), at most 1 hour, and go to `failed` once `attempts` reaches `max_attempts`; a `PermanentJobFailure` SHALL fail it at once. `last_error` holds only an exception class name or a code. A handler MAY ask that the payload is replaced by `{}` when the job ends. `done` and `failed` rows SHALL be deleted 14 days after `finished_at`. Counter `jobs.finished` has tags `type` and `outcome`.
+On an exception the job SHALL return to `queued` with `run_at` = now + 30 s * 2^(attempts-1), at most 1 hour, and go to `failed` once `attempts` reaches `max_attempts`; a `PermanentJobFailure` SHALL fail it at once, with a code if any. `last_error` holds that code or the class name, not a message. A handler MAY ask that the payload is replaced by `{}` when the job ends. `done` and `failed` rows SHALL be deleted 14 days after `finished_at`. Counter `jobs.finished` has tags `type` and `outcome`.
 
 #### Scenario: jobs/R2-S1 The first failure queues the job again after 30 seconds
 - **GIVEN** a due job whose handler throws an exception whose message holds the payload text
@@ -101,6 +101,16 @@ On an exception the job SHALL return to `queued` with `run_at` = now + 30 s * 2^
 - **GIVEN** a `done` and a `failed` job finished exactly 14 days ago, ones finished 14 days and 1 second ago, and a `queued` and a `running` job created long ago
 - **WHEN** housekeeping runs
 - **THEN** the two finished 14 days and 1 second ago are deleted, the two finished exactly 14 days ago and the queued and running jobs stay
+
+#### Scenario: jobs/R2-S9 A permanent failure with a code stores the code and never its message
+- **GIVEN** log output captured, and a due job with payload text `secret-link-123` whose handler throws a `PermanentJobFailure` with the code `SAMPLE_CODE` and a message holding that text
+- **WHEN** the worker runs due jobs
+- **THEN** the job is `failed` with `attempts` 1, `finished_at` set and `last_error` `SAMPLE_CODE`, it is not run again, the worker's finish log line holds `SAMPLE_CODE`, and neither the row nor any log line contains `secret-link-123`
+
+#### Scenario: jobs/R2-S10 A code that is not upper-case letters, digits and underscores is refused
+- **GIVEN** a `PermanentJobFailure` built with a message and each of the codes `lower_case`, `HAS SPACE`, `1_LEADING_DIGIT`, null, an empty string and a sentence holding `secret-link-123`
+- **WHEN** each is built
+- **THEN** each construction throws `IllegalArgumentException`, the message of each non-empty refused code does not hold that code, and a `PermanentJobFailure` built with `MAIL_REJECTED` is accepted
 
 ### Requirement: R3 A job left running by a crashed worker is claimed again, a handler can extend its lease and keep progress, and a late result is discarded
 A `running` job whose `locked_until` is past SHALL be claimed again as an attempt, or `failed` with `LEASE_EXPIRED` unrun when its attempts are used up; a job inside its lease is never claimed. `extendLease()` SHALL move `locked_until` to now plus the lease. A handler SHALL store small progress with `setProgress`, read it back with `progress()`, and get it again on a re-claim. A result after a re-claim, and `extendLease` or `setProgress` after the lease expired, SHALL change nothing.
