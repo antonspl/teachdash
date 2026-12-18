@@ -126,17 +126,23 @@ test('[web-student-content/R1-S2] A course link opens its page without a reload 
   ).toBe('same page')
   await page.goBack()
   await expect(page).toHaveURL(/\/student$/)
+  // the h1 focus effect of the Back navigation runs after the URL changes
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(link).toBeVisible()
   await link.focus()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/student\/courses\/12$/)
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   await page.goBack()
+  await expect(page).toHaveURL(/\/student$/)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(link).toBeVisible()
 
   // Cmd or Ctrl click is left to the browser: a new tab opens and this page stays
   const opened = page.context().waitForEvent('page')
   await link.click({ modifiers: ['ControlOrMeta'] })
   const tab = await opened
-  expect(tab.url()).toContain('/student/courses/12')
+  await expect(tab).toHaveURL(/\/student\/courses\/12$/)
   await tab.close()
   await expect(page).toHaveURL(/\/student$/)
 })

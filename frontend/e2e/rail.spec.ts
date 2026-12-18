@@ -1009,30 +1009,31 @@ test('[web-client/R36-S23] A short phone viewport keeps all Profile actions reac
       await menu.evaluate((node) => {
         node.scrollTop = 0
       })
+      await settle(page)
       const session = await page.context().newCDPSession(page)
       const x = Math.round(box.x + box.width / 2)
       const y = Math.round(box.y + box.height - inset)
-      await session.send('Input.dispatchTouchEvent', {
-        type: 'touchStart',
-        touchPoints: [{ x, y }],
-      })
-      for (const offset of [24, 64, 112, 156]) {
-        await session.send('Input.dispatchTouchEvent', {
-          type: 'touchMove',
-          touchPoints: [{ x, y: y - offset }],
+      // A touch swipe goes through the browser's input pipeline, not the
+      // page's frames: under load one swipe can end after a few pixels, so
+      // the user swipes again until Log out is in view.
+      await expect(async () => {
+        await session.send('Input.synthesizeScrollGesture', {
+          x,
+          y,
+          yDistance: -600,
+          gestureSourceType: 'touch',
         })
-      }
-      await session.send('Input.dispatchTouchEvent', {
-        type: 'touchEnd',
-        touchPoints: [],
-      })
+        await expect(logout).toBeInViewport({ ratio: 1, timeout: 1000 })
+      }).toPass()
       await session.detach()
     } else {
       await page.keyboard.press('End')
       await expect(logout).toBeFocused()
     }
     await expect(logout).toBeInViewport({ ratio: 1 })
-    expect(await menu.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+    await expect
+      .poll(() => menu.evaluate((node) => node.scrollTop))
+      .toBeGreaterThan(0)
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()
     await expect(trigger).toBeFocused()

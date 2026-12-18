@@ -372,11 +372,17 @@ test('[web-admin-teachers/R2-S1] Admin creates a teacher', async ({ page }) => {
   await page
     .getByLabel(en.adminTeachers.create.nativeLanguage)
     .selectOption('de')
+  const created = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/admin/teachers') &&
+      response.request().method() === 'POST',
+  )
   await page
     .getByRole('button', { name: en.adminTeachers.create.submit })
     .click()
 
   // then the dialog closes and the set-password link is shown with the new teacher's name
+  expect((await created).status()).toBe(201)
   await expect(page.getByRole('dialog')).toBeHidden()
   const row = page.locator('tbody').getByRole('row').first()
   const follow = row.locator('xpath=following-sibling::tr[1]')

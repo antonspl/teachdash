@@ -7,6 +7,7 @@ import {
 } from '@playwright/test'
 import { createTeacherAndLoginInUi } from './accounts'
 import { postItems, realLesson } from './itemSetup'
+import { settle } from './layout'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 
@@ -120,6 +121,7 @@ test('[web-content-items/R1-S3] A long first line wraps over many lines and a lo
   ])
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 })
+    await settle(page)
     const rows = rowsOf(page)
     await expect(rows).toHaveCount(2)
     // the paragraph shows only its first non-blank line, the word whole
@@ -141,13 +143,18 @@ test('[web-content-items/R1-S3] A long first line wraps over many lines and a lo
           document.documentElement.clientWidth,
       ),
     ).toBeLessThanOrEqual(0)
-    // the long word wraps over several lines (a row far taller than one line)
-    const box = (await rows.nth(1).boundingBox())!
-    expect(box.height).toBeGreaterThan(80)
-    // the icon and the type name sit on the first line of the text
-    const type = (await rows.nth(0).locator('span').nth(1).boundingBox())!
-    const text = (await rows.nth(0).locator('span').nth(2).boundingBox())!
-    expect(Math.abs(type.y - text.y)).toBeLessThanOrEqual(2)
+    // the long word wraps over several lines (a row far taller than one line); the icon
+    // and the type name sit on the first line of the text. One read, one layout.
+    const { wordHeight, typeTop, textTop } = await rows.evaluateAll((nodes) => {
+      const spans = nodes[0].querySelectorAll('span')
+      return {
+        wordHeight: nodes[1].getBoundingClientRect().height,
+        typeTop: spans[1].getBoundingClientRect().y,
+        textTop: spans[2].getBoundingClientRect().y,
+      }
+    })
+    expect(wordHeight).toBeGreaterThan(80)
+    expect(Math.abs(typeTop - textTop)).toBeLessThanOrEqual(2)
   }
 })
 
@@ -733,12 +740,9 @@ test('[web-content-structure/R9-S29] At most three parts show their actions, an 
   await tabTo(page, shiftTab, firstRowOf(page, 'Dialogues'))
 
   // then the first three show their actions, the fourth and fifth do not, the empty sixth does
-  expect(await shownHeads(page, titles)).toEqual([
-    'Vocabulary',
-    'Dialogues',
-    'Quiz',
-    'Extra',
-  ])
+  await expect
+    .poll(() => shownHeads(page, titles))
+    .toEqual(['Vocabulary', 'Dialogues', 'Quiz', 'Extra'])
 })
 
 async function revealByKeyboard(page: Page, browserName: string, word: string) {
