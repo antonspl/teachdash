@@ -99,9 +99,9 @@ A teacher SHALL register a student by name, email and time zone. A new email, or
 - **THEN** the response is 201 with exactly the properties `id` and `mailedTo` ("anna.r1s19@example.com"), one mail goes to that address with an English text and a link that starts with `APP_BASE_URL` followed by `/set-password#token=`, the password response is 200, the student is in the teacher's list, and the student logs in with "new-password-1"
 
 #### Scenario: student-enrolment/R1-S20 In smtp mode a student with no teacher and no password is assigned and mailed a new link
-- **GIVEN** `smtp` mode, a logged-in teacher A, and a student without a password, with no teacher, with the stored email "nina.r1s20@example.com"
-- **WHEN** teacher A registers a student with email "Nina.R1S20@Example.com" and a different name, the worker runs due jobs, and the mailed link is used to set the password "new-password-1"
-- **THEN** the response is 201 with exactly the properties `id` and `mailedTo` ("nina.r1s20@example.com", as stored), one mail goes to that address with an English text and a link that starts with `APP_BASE_URL` followed by `/set-password#token=`, there is still exactly one account with that email, the student keeps their name, the student is in teacher A's list, and the student logs in with "new-password-1"
+- **GIVEN** `smtp` mode, a logged-in teacher A, and a student without a password, with no teacher, with the stored email "nina.r1s20@example.com" and the time zone "Europe/Moscow"
+- **WHEN** teacher A registers a student with email "Nina.R1S20@Example.com", a different name and the time zone "Europe/Berlin", the worker runs due jobs, and the mailed link is used to set the password "new-password-1"
+- **THEN** the response is 201 with exactly the properties `id` and `mailedTo` ("nina.r1s20@example.com", as stored), one mail goes to that address with an English text and a link that starts with `APP_BASE_URL` followed by `/set-password#token=`, there is still exactly one account with that email, the student keeps their name and time zone, the student is in teacher A's list, and the student logs in with "new-password-1"
 
 #### Scenario: student-enrolment/R1-S21 In smtp mode the mailed link keeps an admin's unused link until one is used
 - **GIVEN** `smtp` mode, a student without a password and with no teacher, with an unused reset link issued by an admin, and a logged-in teacher A
@@ -137,6 +137,11 @@ A teacher SHALL register a student by name, email and time zone. A new email, or
 - **GIVEN** `smtp` mode, a logged-in admin and a logged-in student
 - **WHEN** each registers a student with a new email through the teacher endpoint and the worker runs due jobs
 - **THEN** both responses are 403, no account is created, and no mail is sent
+
+#### Scenario: student-enrolment/R1-S28 A deactivated teacher cannot register in smtp mode
+- **GIVEN** `smtp` mode, a teacher with a session who is then deactivated, and a student without a password and with no teacher
+- **WHEN** the teacher registers a student with a new email and then with the student's email, and the worker runs due jobs
+- **THEN** both responses are 401 with code `UNAUTHENTICATED`, no account is created, the student is not assigned and has no new link, and no mail is sent
 
 ### Requirement: R4 Teacher removes their student
 A teacher SHALL be able to remove a student assigned to them. Removal deletes the assignment and keeps the student's account, which then has no teacher. It MUST also invalidate the student's unused link if this teacher issued it, whether a set-password link (R1) or a reset link (R12); a link an admin issued stays usable. Removal is atomic: if it fails, the assignment and the links stay as they were. An id that is not a student assigned to the teacher MUST return 404, as in R2.
@@ -212,7 +217,7 @@ A teacher SHALL be able to remove a student assigned to them. Removal deletes th
 - **THEN** the removal response is 204, the teacher's link response is 410 with code `LINK_INVALID`, the admin's link response is 200, and the student logs in with "admin-password-1"
 
 #### Scenario: student-enrolment/R4-S17 A failed removal changes nothing
-- **GIVEN** a student without a password, assigned to teacher A, with an unused set-password link issued by teacher A, and a database trigger that fails the delete of the assignment
+- **GIVEN** a student without a password, assigned to teacher A, with an unused set-password link issued by teacher A, and a database trigger that fails the delete of the assignment of this student only
 - **WHEN** teacher A removes the student and the link is then used to set the password "new-password-1"
 - **THEN** the removal response is 500, the student is still in teacher A's list, the link response is 200, and the student logs in with "new-password-1"
 
@@ -303,3 +308,8 @@ A teacher SHALL issue a reset link for a student assigned to them, with or witho
 - **GIVEN** `smtp` mode, a student assigned to teacher A, with an unused reset link issued by teacher A, and a failure after the mail for the new link is queued
 - **WHEN** teacher A requests a reset link for the student and the worker runs due jobs
 - **THEN** the response is 500, no new link is stored, the older link still sets the password, no `mail.send` job exists for the student's address, and no mail is sent
+
+#### Scenario: student-enrolment/R12-S18 A deactivated teacher cannot issue a reset link in smtp mode
+- **GIVEN** `smtp` mode, a student assigned to a teacher with a session who is then deactivated, with an unused reset link issued by that teacher
+- **WHEN** the teacher requests a reset link for the student and the worker runs due jobs
+- **THEN** the response is 401 with code `UNAUTHENTICATED`, no new link is stored, the older link still sets the password, and no mail is sent

@@ -47,9 +47,9 @@ A set-password or reset link SHALL let its holder set a new password once. It MU
 `teachdash.mail.delivery` SHALL be `smtp` (the default) or `response`. In `response` mode nothing is mailed and the endpoints that issue links (R16, student-enrolment R1 and R12) return the link as before. The application MUST refuse to start with `response` when `APP_BASE_URL` starts with `https://` (case-insensitive) and with any other or a blank value. Scenarios of other requirements without a mode run in `response` mode.
 
 #### Scenario: accounts/R17-S1 Response mode returns the links and mails nothing
-- **GIVEN** `response` mode and a logged-in admin
-- **WHEN** the admin creates a teacher, reactivates a deactivated teacher with no password and requests a reset link, and the worker runs due jobs
-- **THEN** the responses are 201 with `id` and `setPasswordLink`, 200 with `setPasswordLink` and 201 with `link`, none has `mailedTo`, and no mail is sent and no `mail.send` job exists
+- **GIVEN** `response` mode, a logged-in admin, and a logged-in teacher A with a student assigned to them
+- **WHEN** the admin creates a teacher, reactivates a deactivated teacher with no password and requests a reset link, teacher A registers a student with a new email and requests a reset link for the assigned student (student-enrolment R1, R12), and the worker runs due jobs
+- **THEN** the admin's responses are 201 with `id` and `setPasswordLink`, 200 with `setPasswordLink` and 201 with `link`, teacher A's responses are 201 with `id` and `setPasswordLink` and 201 with `link`, none has `mailedTo`, and no mail is sent and no `mail.send` job exists
 
 #### Scenario: accounts/R17-S2 The default mode is smtp
 - **GIVEN** a configuration with no `teachdash.mail.delivery` value
