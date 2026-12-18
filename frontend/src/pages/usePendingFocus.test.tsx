@@ -71,3 +71,24 @@ test('[web-content-structure/R9-S10] A slot set with the state change of a click
   act(() => fireEvent.click(screen.getByText('idle')))
   expect(seen).toEqual(['click:new'])
 })
+
+test('[web-content-structure/R9-S10] A slot set on screen inside a passive effect runs in that effect pass, not a commit later', () => {
+  // given a passive effect that sets the slot on screen and changes the state
+  const seen: string[] = []
+  function OnScreen() {
+    const pendingFocus = usePendingFocus()
+    const [label, setLabel] = useState('old')
+    useEffect(() => {
+      if (label !== 'old') return
+      pendingFocus.setOnScreen(() => seen.push(`effect:${shown()}`))
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the case under test
+      setLabel('new')
+    }, [label, pendingFocus])
+    useEffect(() => pendingFocus.run())
+    return <p>{label}</p>
+  }
+  render(<OnScreen />)
+
+  // then the focus ran once, against the commit the effect belongs to
+  expect(seen).toEqual(['effect:old'])
+})

@@ -1787,6 +1787,7 @@ function LessonView({
     partId: string,
     close: 'path' | 'row' | 'part',
     neighbour?: string,
+    fromEffect = false,
   ) {
     const previous = latestGone.current
     const shown =
@@ -1799,13 +1800,16 @@ function LessonView({
     setGoneItem({ itemId, partId, shown, close, neighbour })
     setSaveErrors(undefined)
     endConflict()
-    pendingFocus.set(() => {
+    // From an effect (a part found gone by a rename or a move) the banner is not rendered
+    // yet: it takes the focus as it appears. A row gone (an own delete) waits for nothing.
+    const focus = () => {
       if (document.activeElement?.closest('dialog[open]')) return
-      // From an effect (a part found gone by a rename or a move) the banner is not rendered
-      // yet: it takes the focus as it appears. A row gone (an own delete) waits for nothing.
       if (closeItem.current) closeItem.current.focus()
       else if (close === 'part') closeWaiting.current = true
-    })
+    }
+    // An effect's call runs in its own pass, while the dialog of an own delete is still open.
+    if (fromEffect) pendingFocus.setOnScreen(focus)
+    else pendingFocus.set(focus)
     setSettled((count) => count + 1)
   }
 
@@ -1827,7 +1831,13 @@ function LessonView({
         goneNeighbour.current?.partId === kept.partId
           ? goneNeighbour.current.neighbour
           : undefined
-      enterGone(selectedItemId, kept.partId, partListed ? 'row' : 'part', named)
+      enterGone(
+        selectedItemId,
+        kept.partId,
+        partListed ? 'row' : 'part',
+        named,
+        true,
+      )
       return
     }
     const params = new URLSearchParams(location.search)
