@@ -119,7 +119,7 @@ agents' commits after reading the report (the flow scripts push too).
   from its brief. The main agent reads CI itself with `scripts/flow/gate-check` and puts the result (check
   names and pass or fail, a few lines) in that brief, including the brief of a
   re-review after a fix push. When CI is pending or red, or the branch is not pushed,
-  the brief says so. The brief also says that the PR CI run leaves out the slow backend tests and e2e.
+  the brief says so. The brief also says that the PR CI run leaves out e2e.
 
   Frontend flow only (a change touching `frontend/`):
   - Briefs pass paths, finding IDs and decisions, not pasted text: findings, the visual plan, the

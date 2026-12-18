@@ -10,6 +10,7 @@ Decisions of the engineer (owner, 2026-12-17, issue #751):
 4. The owner approves changes to `openspec/workflow.md`, `.agents/roles/` and `scripts/flow/` for this change.
 5. Research angles: A (CI infrastructure, e2e layout, red-main job), B (flow scripts and texts), and C (slow backend tests), added because of decision 2.
 6. Unattended run for #751: all gates, questions and the archived tick; not the final review.
+7. Backend shards and the slow tag (after the archive). The engineer said, word for word: "давай 3 шарда, делай в 769". Decision: the `backend` job runs in three shards, the `slow` tag and the task `prTest` are removed, every backend test runs on pull requests; only e2e (Playwright) stays `main`-only.
 
 Decided by the main agent on the engineer's delegation (unattended; each is the option easiest to undo):
 
