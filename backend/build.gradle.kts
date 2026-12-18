@@ -61,6 +61,27 @@ tasks.withType<Test>().configureEach {
 	if (System.getenv("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE") == null) {
 		environment("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
 	}
+	// -PtestShard=<i>/<n>: run only the classes of shard i (CI splits the suite over n runners).
+	// The shard of a class is floorMod(String.hashCode of its top-level class name, n) + 1;
+	// String.hashCode is fixed by the Java specification, so it is the same on every JVM and
+	// platform. Nested and inner classes follow their outer class.
+	val shardProperty = providers.gradleProperty("testShard").orNull
+	if (shardProperty != null) {
+		val match = Regex("^([1-9][0-9]*)/([1-9][0-9]*)$").matchEntire(shardProperty)
+		val shardIndex = match?.groupValues?.get(1)?.toIntOrNull()
+		val shardCount = match?.groupValues?.get(2)?.toIntOrNull()
+		if (shardIndex == null || shardCount == null || shardIndex > shardCount) {
+			throw GradleException("testShard must look like <i>/<n> with 1 <= i <= n, for example 1/2; got '$shardProperty'")
+		}
+		include { element ->
+			if (element.isDirectory) {
+				true
+			} else {
+				val topLevel = element.relativePath.pathString.removeSuffix(".class").substringBefore('$').replace('/', '.')
+				Math.floorMod(topLevel.hashCode(), shardCount) + 1 == shardIndex
+			}
+		}
+	}
 }
 
 tasks.test {

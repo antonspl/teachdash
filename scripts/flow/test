@@ -3237,6 +3237,20 @@ SH
   rm -f "$cw/view-2.json" "$cw/reruns.log"
   cw_run tests
   check "ci-watch: tests gate, backend failed in the Test step: expected red" "CI expected red (backend) 0" "$cw_out $cw_rc"
+  cw_jobs "$cw/view-1.json" 1 "backend (1):success" "backend (2):failure:Test" frontend:success ci-ok:failure
+  cw_run tests
+  check "ci-watch: tests gate, backend (1) passed and backend (2) failed in Test: expected red" "CI expected red (backend) 0" "$cw_out $cw_rc"
+  cw_run code
+  check "ci-watch: code gate, backend (2) failed: CI FAIL backend (2), exit 1" "CI FAIL backend (2) 1" "$cw_out $cw_rc"
+  cw_jobs "$cw/view-1.json" 1 "backend (1):failure:Test" "backend (2):failure:Test" ci-ok:failure
+  cw_run tests
+  check "ci-watch: tests gate, both backend shards failed in Test: expected red" "CI expected red (backend) 0" "$cw_out $cw_rc"
+  cw_jobs "$cw/view-1.json" 1 "backend (1):success" "backend (2):failure:Count tests" ci-ok:failure
+  cw_run tests
+  check "ci-watch: tests gate, a backend shard failed outside Test: infrastructure" "CI FAIL backend (infrastructure) 1" "$cw_out $cw_rc"
+  cw_jobs "$cw/view-1.json" 1 "backend (1):failure:Test" frontend:failure:"Run e2e" ci-ok:failure
+  cw_run tests
+  check "ci-watch: tests gate, a backend shard and frontend failed: unexpected red" "CI FAIL backend (1), frontend 1" "$cw_out $cw_rc"
   cw_jobs "$cw/view-1.json" 1 backend:failure:Test frontend:failure:"Run e2e" ci-ok:failure
   cw_run tests
   check "ci-watch: tests gate, another job failed too: unexpected red, exit 1" "CI FAIL backend, frontend 1" "$cw_out $cw_rc"
@@ -3563,6 +3577,18 @@ if [ "$have_jq" = 1 ]; then
   check "flake creates an issue: prints it and reruns" $'issue #900\nRERUN 50' "$fk_out $(cat "$fk/reruns")"
   check "flake title has no # and no mention" "Flaky test: LessonServiceTest.startsLesson" "$(cat "$fk/create-title")"
   check "flake body holds CI text as a code block via a body file" "1 1 1 0" "$(grep -c '^```$' "$fk/create-body" | awk '{ print ($1 == 2) }') $(grep -c 'expected 1 @alice see #99' "$fk/create-body") $(awk '/^```$/ { f = !f; next } f && /@alice/ { found = 1 } END { print found + 0 }' "$fk/create-body") $(grep -c -- '--body ' "$fk/calls")"
+
+  # Backend shards: backend (1) passed, backend (2) failed in Test; the failed test comes from the log of the failed job.
+  fk_reset
+  printf '{"attempt":1,"jobs":[{"name":"backend (1)","conclusion":"success","steps":[{"name":"Test","conclusion":"success"}]},{"name":"backend (2)","conclusion":"failure","steps":[{"name":"Set up job","conclusion":"success"},{"name":"Test","conclusion":"failure"}]},{"name":"ci-ok","conclusion":"failure","steps":[{"name":"Require every job to succeed","conclusion":"failure"}]}]}\n' >"$fk/view-50.json"
+  printf 'backend (2)\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\n' >"$fk/log-50.txt"
+  fk_run 684
+  check "flake shards: backend (2) failed in Test: the test is found, one issue, rerun" "0 1 50" "$fk_rc $(grep -c '^issue create --title Flaky test: LessonServiceTest.startsLesson' "$fk/calls") $(cat "$fk/reruns")"
+  fk_reset
+  printf '{"attempt":1,"jobs":[{"name":"backend (1)","conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"backend (2)","conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"ci-ok","conclusion":"failure","steps":[]}]}\n' >"$fk/view-50.json"
+  printf 'backend (1)\tTest\t2026-01-01T00:00:00Z com.x.LessonServiceTest > startsLesson() FAILED\nbackend (2)\tTest\t2026-01-01T00:00:01Z com.y.OtherTest > works() FAILED\n' >"$fk/log-50.txt"
+  fk_run 684
+  fk_refused "two shards with different failed tests" 1 "several tests failed"
 
   # FR3: the real line of CI run 49487214795 (the @DisplayName starts with `[`), between two non-test log lines.
   fk_reset
@@ -4650,6 +4676,17 @@ if [ "$have_jq" = 1 ]; then
   mr_run
   check "main-red: two failed tests and one failed step give three issues" "0 3" "$mr_rc $(mr_creates)"
   check "main-red: the titles are the two tests and the job with its step" $'main red: LessonServiceTest.startsLesson\nmain red: OtherTest.works\nmain red: e2e phone-chrome Run Playwright' "$(cat "$mr"/title-901 <(echo) "$mr"/title-902 <(echo) "$mr"/title-903)"
+
+  # Two backend shards: the same test failed in both gives one issue; different tests give one each.
+  mr_reset
+  printf '{"jobs":[{"name":"backend (1)","id":501,"conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"backend (2)","id":502,"conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"ci-ok","conclusion":"failure","steps":[]}]}\n' >"$mr/jobs.json"
+  mr_run
+  check "main-red: the same test failed in both backend shards gives one issue" "0 1" "$mr_rc $(mr_creates)"
+  mr_reset
+  printf '{"jobs":[{"name":"backend (1)","id":501,"conclusion":"success","steps":[]},{"name":"backend (2)","id":502,"conclusion":"failure","steps":[{"name":"Test","conclusion":"failure"}]},{"name":"ci-ok","conclusion":"failure","steps":[]}]}\n' >"$mr/jobs.json"
+  mr_run
+  check "main-red: backend (1) passing and backend (2) failing in Test reads only the log of job 502 and files one issue" "0 1 1" "$mr_rc $(mr_creates) $(grep -c '^api --allow-escape-sequences repos/o/r/actions/jobs/502/logs' "$mr/calls")"
+  check "main-red: that issue is titled with the test, not the shard" "main red: LessonServiceTest.startsLesson" "$(cat "$mr/title-901")"
 
   # A failed step other than Test uses the job and step name; the log is not read.
   mr_reset
