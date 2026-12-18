@@ -357,6 +357,15 @@ test('[web-content-items/R21-S7] A teacher whose session ended before the first 
   await page.goto(lessonUrl(seed))
   const link = page.getByRole('link', { name: 'Preview: Present Simple' })
   await expect(link).toBeVisible()
+  // the load of the lesson (title above, parts and items below) must end before the
+  // session is cut, or its 401 sends the app to the login page and detaches the link
+  for (const part of ['Warm-up', 'Practice']) {
+    await expect(
+      page
+        .getByRole('list', { name: `Items in “${part}”` })
+        .getByRole('button'),
+    ).toHaveCount(1)
+  }
   await page.context().clearCookies()
 
   await link.click()
