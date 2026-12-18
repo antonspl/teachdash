@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.teachdash.lessons.domain.Lesson;
+import com.teachdash.lessons.domain.LessonWithCounts;
 
 @Repository
 public class LessonRepository {
@@ -90,6 +91,25 @@ public class LessonRepository {
 				.param("courseId", courseId)
 				.param("teacherId", teacherId)
 				.query(LessonRepository::mapLesson)
+				.list();
+	}
+
+	public List<LessonWithCounts> findByCourseWithCounts(UUID courseId, UUID teacherId) {
+		return jdbc.sql("""
+				select l.id, l.teacher_id, l.title, l.position, l.created_at, l.updated_at,
+				       (select count(*) from parts p where p.lesson_id = l.id) as part_count,
+				       (select count(*) from items i join parts p on p.id = i.part_id
+				        where p.lesson_id = l.id) as item_count
+				from lessons l
+				where l.course_id = :courseId and l.teacher_id = :teacherId
+				order by l.position
+				""")
+				.param("courseId", courseId)
+				.param("teacherId", teacherId)
+				.query((rs, rowNum) -> new LessonWithCounts(
+						mapLesson(rs, rowNum),
+						rs.getInt("part_count"),
+						rs.getInt("item_count")))
 				.list();
 	}
 

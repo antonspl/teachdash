@@ -57,7 +57,7 @@ class LessonController {
 	@GetMapping("/api/teacher/courses/{courseId}/lessons")
 	List<LessonListItemResponse> list(@PathVariable UUID courseId, Principal principal) {
 		UUID teacherId = UUID.fromString(principal.getName());
-		return lessons.list(teacherId, courseId).stream().map(LessonListItemResponse::from).toList();
+		return lessons.listWithCounts(teacherId, courseId).stream().map(LessonListItemResponse::from).toList();
 	}
 
 	@PatchMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}")
