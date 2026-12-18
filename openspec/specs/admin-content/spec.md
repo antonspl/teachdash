@@ -49,7 +49,7 @@ Under `/api/admin/teachers/{teacherId}`, `GET /courses` SHALL return that teache
 - **THEN** the rows of courses, lessons, parts, items, answers and lesson access are equal to those before, including every `updatedAt` and `version`
 
 ### Requirement: R2 An admin lists the lessons of a teacher's course
-`GET /api/admin/teachers/{teacherId}/courses/{courseId}/lessons` SHALL return the lessons of that teacher's course as an unpaginated array ordered by `position`, each with the fields of `lessons` R2 (`id`, `title`, `position`, `createdAt`, `updatedAt`), and `[]` for a course with none; the common rules of R1 apply.
+`GET /api/admin/teachers/{teacherId}/courses/{courseId}/lessons` SHALL return the lessons of that teacher's course as an unpaginated array ordered by `position`, each with the fields `id`, `title`, `position`, `createdAt` and `updatedAt`, and `[]` for a course with none; the common rules of R1 apply.
 
 #### Scenario: admin-content/R2-S1 The lessons are listed by position, in en and ru
 - **GIVEN** a logged-in admin, teacher A with the course "English B1" with the lessons "Food" (position 2) and "Greetings" (position 1), the course "Литература 9 класс" with the lesson "Басни Крылова", and the course "Empty" with no lessons
