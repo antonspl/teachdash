@@ -94,7 +94,9 @@ done
 # A full page of matches may hide the real one: refuse then.
 issue=""
 find_issue() {
-  read_gh "the issues" issue list --state open --search "$name in:title" --json number,title --limit 200
+  # The name is searched as one quoted phrase, so a `-`, `:` or quote in it is no search syntax; jq matches the exact title.
+  phrase=${name//[\"\\]/ }
+  read_gh "the issues" issue list --state open --search "\"$phrase\" in:title" --json number,title --limit 200
   [ "$(jq 'length' <<<"$out")" -lt 200 ] || die "200 open issues match $name: cannot tell which is the issue of the test, look by hand"
   issue=$(jq -r --arg n "$name" '[.[] | select(.title == $n or .title == "Flaky test: " + $n) | .number] | .[0] // empty' <<<"$out")
 }

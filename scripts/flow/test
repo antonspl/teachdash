@@ -3550,7 +3550,7 @@ if [ "$have_jq" = 1 ]; then
   fk_reset
   printf '[{"number":77,"title":"Flaky test: LessonServiceTest.startsLesson"}]\n' >"$fk/issues.json"
   fk_run 684
-  check "flake finds the test and comments" "0 2 1" "$fk_rc $(grep -c '^issue comment 77 --body-file' "$fk/calls") $(grep -c 'LessonServiceTest.startsLesson in:title' "$fk/calls")"
+  check "flake finds the test and comments" "0 2 1" "$fk_rc $(grep -c '^issue comment 77 --body-file' "$fk/calls") $(grep -c 'issue list .*--search "LessonServiceTest.startsLesson" in:title' "$fk/calls")"
   check "flake reruns failed jobs" "50" "$(cat "$fk/reruns")"
   check "flake prints the issue number and RERUN" $'issue #77\nRERUN' "$fk_out"
   check "flake posts the rerun marker for the head" 1 "$(grep -c "flake-rerun: head $fk_head" "$fk/comments-77")"
@@ -3570,7 +3570,7 @@ if [ "$have_jq" = 1 ]; then
   fk_run 684
   check "flake FR3: finds the test with a display name that starts with [: exit and one issue created" "0 1" "$fk_rc $(grep -c '^issue create' "$fk/calls")"
   check "flake FR3: the title is the reduced name, no [ ] or /" "Flaky test: NumericAnswerTest.item-numeric R3-S3 A string that is not a plain decimal number is refused at the element without echo" "$(cat "$fk/create-title")"
-  check "flake FR3: the search uses the same reduced name and the rerun is called" "2 50" "$(grep -c '^issue list --state open --search NumericAnswerTest.item-numeric R3-S3 ' "$fk/calls") $(cat "$fk/reruns")"
+  check "flake FR3: the search uses the same reduced name and the rerun is called" "2 50" "$(grep -c '^issue list --state open --search "NumericAnswerTest.item-numeric R3-S3 ' "$fk/calls") $(cat "$fk/reruns")"
   check "flake FR3: the excerpt starts at the failing line" 1 "$(grep -c 'NumericAnswerTest > \[item-numeric/R3-S3\]' "$fk/create-body")"
 
   fk_reset
@@ -4634,6 +4634,14 @@ if [ "$have_jq" = 1 ]; then
   printf '[{"number":70,"title":"main red: LessonServiceTest.startsLesson2"}]\n' >"$mr/issues.json"
   mr_run
   check "main-red: a longer title is not a match: a new issue is created" "1 0" "$(mr_creates) $(mr_comments)"
+
+  # A test name with a `-5` token (the name is reduced to letters, digits and `_ . $ -`) is searched as one quoted phrase.
+  mr_reset
+  printf '2026-01-01T00:00:00Z com.x.LessonServiceTest > rejects[-5: "x"] FAILED\n' >"$mr/log.txt"
+  printf '[{"number":70,"title":"main red: LessonServiceTest.rejects -5 x"}]\n' >"$mr/issues.json"
+  mr_run
+  check "main-red: a name with a -5 token is one quoted phrase in the search" 1 "$(grep -c -- 'issue list .*--search "main red: LessonServiceTest.rejects -5 x" in:title' "$mr/calls" || true)"
+  check "main-red: a name with a -5 token finds its issue by exact title" "0 0 1" "$mr_rc $(mr_creates) $(mr_comments)"
 
   # Two failed tests and a failed Playwright step: three issues, one per name.
   mr_reset
