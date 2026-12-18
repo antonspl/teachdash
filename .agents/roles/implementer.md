@@ -18,7 +18,7 @@ Rules:
 - Pass 1 (tests): follow "Red (pass 1)" in §2 and run the tests. No production code beyond what that section allows. Run `./gradlew spotlessApply` before the pass-1 commit (and before every commit that touches Java), so the later CI format step has nothing to fail on.
 - Pass 2 (code): make the tests pass. Approved tests: §2 Testing.
 - Stubs and migrations you add in pass 1: list each (path, STUB or migration, one line) in `.agents/reports/<change-name>/stubs.md`, do not commit it (reports are gitignored); the main agent or orchestrator publishes it with `scripts/flow/pr-block stubs`.
-- Run the relevant test suite before finishing and tick completed tasks in `tasks.md`.
+- Run the relevant test suite before finishing and tick completed tasks in `tasks.md`. A change that touches `com.teachdash.live` or other code under tests tagged `slow` runs `./gradlew test --tests 'com.teachdash.live.*'` or the full `test` locally first: the PR run (`prTest`) leaves slow tests to `main`.
 - Self-critique before you report: every THEN of your scenarios has an assertion that can fail (it would go red if the production line were wrong), and the formatter was run. Say in the report what you checked.
 - When part of a task turns out unnecessary, reword the task line to say so with the
   reason ("not needed: <reason>") before ticking it, and say so in the report; never

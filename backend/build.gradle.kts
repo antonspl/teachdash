@@ -54,13 +54,27 @@ dependencies {
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-tasks.withType<Test> {
-	useJUnitPlatform()
+tasks.withType<Test>().configureEach {
 	maxParallelForks = 2
 	jvmArgs("-javaagent:${mockitoAgent.asPath}")
 	// Colima: Ryuk cannot mount the host socket path; harmless elsewhere
 	if (System.getenv("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE") == null) {
 		environment("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
+	}
+}
+
+tasks.test {
+	useJUnitPlatform()
+}
+
+// A pull request runs this; tests tagged "slow" run on main only (see CONTRIBUTING.md).
+val prTest by tasks.registering(Test::class) {
+	description = "Runs the tests that are not tagged slow."
+	group = "verification"
+	testClassesDirs = sourceSets["test"].output.classesDirs
+	classpath = sourceSets["test"].runtimeClasspath
+	useJUnitPlatform {
+		excludeTags("slow")
 	}
 }
 

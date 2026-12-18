@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Value;
 
 import com.teachdash.items.support.FreeTextPayloads;
@@ -26,7 +27,11 @@ import io.restassured.response.Response;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Base of the live event stream tests: opens streams with the login of a test client and closes them after each test. */
+/**
+ * Base of the live event stream tests: opens streams with the login of a test client and closes them after each test.
+ * Tagged slow: the "nothing came" windows take real time, so a pull request leaves these tests to main.
+ */
+@Tag("slow")
 public abstract class LiveEventApiTest extends LiveSessionApiTest {
 
 	protected static final String STUDENT_EVENTS = "/api/student/live-session/events";
