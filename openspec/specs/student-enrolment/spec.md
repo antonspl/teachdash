@@ -926,3 +926,8 @@ In `smtp` mode each call of a teacher that would mail a link (R1 register or ass
 - **GIVEN** `smtp` mode, a teacher budget of 2 per hour with one slot left, and an address the mail queue refuses
 - **WHEN** the teacher registers a student with that address, and then registers a student with a new valid address
 - **THEN** the first response is 422 with code `EMAIL_NOT_DELIVERABLE` and nothing is stored, and the second is 429 with code `RATE_LIMITED`
+
+#### Scenario: student-enrolment/R16-S10 Assigning an existing student over the budget is refused
+- **GIVEN** `smtp` mode, a teacher budget of 2 per hour, a teacher who has used it, and an existing student account with no teacher and no password
+- **WHEN** the teacher registers the student's email
+- **THEN** the response is 429 with code `RATE_LIMITED` and a `Retry-After` between 1 and the window in seconds, the student is not assigned to the teacher, no new link is stored, and no mail is queued or sent
