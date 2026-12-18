@@ -1733,16 +1733,18 @@ function LessonView({
   function onLoadSaved(opener: HTMLButtonElement) {
     const draft = itemDraft
     if (!draft || items.busy() || conflict?.itemId !== draft.itemId) return
-    const proceed = () => {
+    const proceed = (fromEffect: boolean) => {
       dropDraft(draft)
-      pendingFocus.setOnScreen(() => editorFallback.current?.focus())
+      const focus = () => editorFallback.current?.focus()
+      if (fromEffect) pendingFocus.setOnScreen(focus)
+      else pendingFocus.set(focus)
     }
     // Nothing typed differs from the saved version: nothing is lost, so nothing is asked.
     if (!draft.unsaved) {
-      proceed()
+      proceed(false)
       return
     }
-    ask(proceed, opener)
+    ask(() => proceed(true), opener)
   }
 
   // Whether the open item `itemId` takes the gone state when it is found gone: it has unsaved
