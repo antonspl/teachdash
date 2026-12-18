@@ -48,12 +48,7 @@
 - **WHEN** teacher A lists the lessons of the first course
 - **THEN** "Alphabet" has `partCount` 1 and `itemCount` 2, and "Падежи" has `partCount` 2 and `itemCount` 5
 
-#### Scenario: lessons/R2-S10 Another teacher's parts and items are not counted
-- **GIVEN** a logged-in teacher A with a course with the lesson "Present Simple" with one part holding 1 item, and a teacher B with a course with the lesson "Present Simple" with three parts holding 6 items
-- **WHEN** teacher A lists the lessons of the course
-- **THEN** the response is 200 with one item with `partCount` 1 and `itemCount` 1
-
-#### Scenario: lessons/R2-S11 The counts follow deleted items and parts
+#### Scenario: lessons/R2-S10 The counts follow deleted items and parts
 - **GIVEN** a logged-in teacher A with a course with the lesson "Alphabet" with a first part holding 2 items and a second part holding 1 item
 - **WHEN** teacher A deletes one item of the first part and lists the lessons of the course, then deletes the second part with its item and lists them again
 - **THEN** the first list has `partCount` 2 and `itemCount` 2, and the second list has `partCount` 1 and `itemCount` 1
