@@ -14,6 +14,7 @@ import { App } from './App'
 import en from './i18n/en.json'
 import ru from './i18n/ru.json'
 import { setWide } from './test-viewport'
+import { waitForFocus } from './test-focus'
 
 vi.mock('./ui/overlayPosition', async (importActual) => ({
   ...(await importActual<typeof import('./ui/overlayPosition')>()),
@@ -264,7 +265,7 @@ test('[web-client/R20-S5] Choosing Russian changes the page at once', async () =
   fireEvent.change(select, { target: { value: 'ru' } })
 
   const after = await screen.findByRole('combobox', { name: 'Язык' })
-  expect(document.activeElement).toBe(after)
+  await waitForFocus(() => after)
   expect(screen.getByRole('heading', { name: en.login.title })).toBeTruthy()
   expect(localStorage.getItem('teachdash.lang')).toBe('ru')
   expect(document.documentElement.lang).toBe('ru')

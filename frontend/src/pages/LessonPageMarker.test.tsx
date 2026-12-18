@@ -8,7 +8,7 @@ import {
   within,
 } from '@testing-library/react'
 import i18next from 'i18next'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import {
   MemoryRouter,
   useLocation,
@@ -255,7 +255,7 @@ const seen: { search?: string; navigate?: NavigateFunction } = {}
 function Probe() {
   const location = useLocation()
   const navigate = useNavigate()
-  useEffect(() => {
+  useLayoutEffect(() => {
     seen.search = location.search
     seen.navigate = navigate
   })

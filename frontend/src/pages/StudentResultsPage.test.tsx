@@ -22,6 +22,7 @@ import {
 import { gapFillEntry } from '../items/gapFill/entry'
 import { theoryEntry } from '../items/theory/entry'
 import { setWide } from '../test-viewport'
+import { waitForFocus } from '../test-focus'
 
 const fetchMock = vi.fn()
 
@@ -306,7 +307,7 @@ test('[web-course-students/R5-S6] A retry answered 404 shows the not-found state
   backend({ [paths.answers]: () => problem(404, 'NOT_FOUND') })
   fireEvent.click(tryAgain())
   await screen.findByText(en.lessonResults.notFound)
-  expect(document.activeElement).toBe(
+  await waitForFocus(() =>
     screen.getByRole('heading', { level: 1, name: 'Results' }),
   )
 })

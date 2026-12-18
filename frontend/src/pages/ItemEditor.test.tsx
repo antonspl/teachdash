@@ -8,7 +8,13 @@ import {
   within,
 } from '@testing-library/react'
 import i18next from 'i18next'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -209,7 +215,7 @@ function escape(text: string) {
 type StubPayload = { value: number }
 const editorCalls: EditorProps<StubPayload>[] = []
 function StubEditor(props: EditorProps<StubPayload>) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     editorCalls.push(props)
   })
   return (
@@ -231,7 +237,7 @@ function StubEditor(props: EditorProps<StubPayload>) {
 const viewCalls: Record<string, unknown>[] = []
 function StubView(props: ViewProps<unknown, unknown>) {
   const [picked, setPicked] = useState(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     viewCalls.push({ ...props })
   })
   return (
@@ -855,7 +861,7 @@ type ListPayload = { items: { text: string }[] }
 const listErrors: PayloadErrors[] = []
 function listEntry(paths: readonly string[]): ItemTypeEntry<ListPayload> {
   function ListEditor({ payload, onChange, errors }: EditorProps<ListPayload>) {
-    useEffect(() => {
+    useLayoutEffect(() => {
       listErrors.push(errors)
     })
     return (
@@ -1526,7 +1532,7 @@ function CheckEditor({
     })
     return () => registerCheck(null)
   }, [registerCheck])
-  useEffect(() => {
+  useLayoutEffect(() => {
     checkErrors.push(errors)
   })
   return (

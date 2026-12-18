@@ -1028,7 +1028,7 @@ test('[web-course-students/R1-S10] The student list of the dialog cannot be load
   expect(document.activeElement).toBe(again)
   fireEvent.click(again)
   await waitFor(() => expect(offered()).toHaveLength(3))
-  expect(document.activeElement).toBe(picker())
+  await waitForFocus(picker)
   cleanup()
   fetchMock.mockReset()
 

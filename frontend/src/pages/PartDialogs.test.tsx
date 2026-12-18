@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -181,7 +181,7 @@ const seen: { search?: string; type?: string } = {}
 function LocationProbe() {
   const location = useLocation()
   const type = useNavigationType()
-  useEffect(() => {
+  useLayoutEffect(() => {
     seen.search = location.search
     seen.type = type
   })

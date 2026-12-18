@@ -23,6 +23,7 @@ import {
 } from '../items/registry'
 import { theoryEntry } from '../items/theory/entry'
 import { setWide } from '../test-viewport'
+import { waitForFocus } from '../test-focus'
 
 // jsdom has no layout: the menu's placement would find its opener off screen.
 vi.mock('../ui/overlayPosition', async (importActual) => ({
@@ -716,7 +717,7 @@ test('[web-content-items/R22-S9] A retry that answers 404 shows the not-found st
   tryAgain().focus()
   fireEvent.click(tryAgain())
   await screen.findByText(en.parts.lessonNotFound)
-  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+  await waitForFocus(() => screen.getByRole('heading', { level: 1 }))
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Lesson')
 })
 

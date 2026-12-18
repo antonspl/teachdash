@@ -8,7 +8,7 @@ import {
   within,
 } from '@testing-library/react'
 import i18next from 'i18next'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { MemoryRouter, useLocation, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -182,7 +182,7 @@ function calls(method: string, path: string) {
 const seen: { pathname?: string; search?: string; state?: unknown } = {}
 function Probe() {
   const location = useLocation()
-  useEffect(() => {
+  useLayoutEffect(() => {
     seen.pathname = location.pathname
     seen.search = location.search
     seen.state = location.state

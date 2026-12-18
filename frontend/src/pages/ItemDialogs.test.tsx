@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import i18n from '../i18n'
 import en from '../i18n/en.json'
@@ -304,7 +304,7 @@ function LessonStandIn({
   onGone: (itemId: string) => void
 }) {
   const [open, setOpen] = useState<string | undefined>(first)
-  useEffect(() => {
+  useLayoutEffect(() => {
     page = {
       open: (itemId) => setOpen(itemId),
       close: () => setOpen(undefined),

@@ -15,6 +15,7 @@ import { setUiLanguage } from '../i18n'
 import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
 import { defaultTimeZone } from '../timeZones'
+import { waitForFocus } from '../test-focus'
 
 const fetchMock = vi.fn()
 
@@ -525,7 +526,7 @@ test('[web-auth/R7-S11] A failed check can be retried', async () => {
       // then the new alert and Try again, and focus is on the title
       await waitFor(() => expect(calls('join-links/preview')).toHaveLength(2))
       expect((await screen.findByRole('alert')).textContent).toContain(message)
-      expect(document.activeElement).toBe(title())
+      await waitForFocus(() => title())
     }
 
     // when
@@ -978,9 +979,7 @@ test('[web-auth/R8-S5] A failed join of a signed-in student can be repeated', as
 
   // then the button follows, and focus is on the title
   expect(await screen.findByRole('button', { name: joinButton() })).toBeTruthy()
-  expect(document.activeElement).toBe(
-    screen.getByRole('heading', { name: en.join.title }),
-  )
+  await waitForFocus(() => screen.getByRole('heading', { name: en.join.title }))
 })
 
 test('[web-auth/R8-S6] A teacher or admin on the join page', async () => {
