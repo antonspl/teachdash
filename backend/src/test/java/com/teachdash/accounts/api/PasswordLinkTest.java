@@ -1,6 +1,7 @@
 package com.teachdash.accounts.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.Matchers.equalTo;
 
@@ -186,10 +187,10 @@ class PasswordLinkTest extends ApiTest {
 		removal.then().statusCode(204);
 		response.then().statusCode(410).body("code", equalTo("LINK_INVALID"));
 		// and the student has no password
-		org.junit.jupiter.api.Assertions.assertNull(jdbc.sql("select password_hash from users where id = :id")
+		assertNull(jdbc.sql("select password_hash from users where id = :id")
 				.param("id", student).query(String.class).optional().orElse(null));
 		// and no session is started
-		org.junit.jupiter.api.Assertions.assertNull(holder.cookie("SESSION"));
+		assertNull(holder.cookie("SESSION"));
 		assertEquals(0, jdbc.sql("select count(*) from spring_session where principal_name = :id")
 				.param("id", student.toString()).query(Long.class).single());
 	}
