@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `dropdown`: a text with gaps, each ga
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a dropdown item, and the student view hides the correct mark
-The type `dropdown` SHALL have the payload `{segments}` of `{type: "text", text}` and `{type: "gap", options: [string], correct: int}` (0-based index), added with items R1 and edited with items R4, stored as sent. `studentView` SHALL return `{"segments": [...]}` as an allowlist: gaps as `{type: "gap", options}`, never `correct`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10). No student endpoint yet (#125): unit scenarios only.
+The type `dropdown` SHALL have the payload `{segments}` of `{type: "text", text}` and `{type: "gap", options: [string], correct: int}` (0-based index), added with items R1 and edited with items R4, stored as sent. `studentView` SHALL return `{"segments": [...]}` as an allowlist: gaps as `{type: "gap", options}`, never `correct`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10).
 
 #### Scenario: item-dropdown/R1-S1 Add an English dropdown item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -44,7 +44,7 @@ The type `dropdown` SHALL have the payload `{segments}` of `{type: "text", text}
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged
 
 #### Scenario: item-dropdown/R1-S8 The student view keeps the text and shows each gap with its options and no correct mark
-- **GIVEN** the `dropdown` type and a payload with the segments `[text "I ", gap ["go", "goes", "went"] -> 1, text " to school.", gap ["a", "b"] -> 0]` (unit level: there is no student endpoint yet)
+- **GIVEN** the `dropdown` type and a payload with the segments `[text "I ", gap ["go", "goes", "went"] -> 1, text " to school.", gap ["a", "b"] -> 0]` (unit level)
 - **WHEN** `studentView` is called with the payload
 - **THEN** the result is `{"segments": [...]}` with exactly the property `segments` and four segments in the same order: `{type: "text", text: "I "}`, `{type: "gap", options: ["go", "goes", "went"]}`, `{type: "text", text: " to school."}` and `{type: "gap", options: ["a", "b"]}`, a gap has no other property (no `correct`, no index), the options keep the stored order, and two payloads that differ only in `correct` give identical views
 

@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `sort`: columns with titles and the w
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a sort item, and the student view does not show which word is in which column
-The type `sort` SHALL have the payload `{columns: [{title, words: [...]}]}`, as items R1 and R4, stored as sent. `studentView` SHALL return `{"titles": [...], "words": [...]}`: `titles` in stored order, `words` all words sorted by `String.compareTo`, then `Collections.shuffle(list, new Random(seed))`, seed = `String.join("\u0000", sorted words).hashCode()`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10). No student endpoint yet (#125): unit scenarios only.
+The type `sort` SHALL have the payload `{columns: [{title, words: [...]}]}`, as items R1 and R4, stored as sent. `studentView` SHALL return `{"titles": [...], "words": [...]}`: `titles` in stored order, `words` all words sorted by `String.compareTo`, then `Collections.shuffle(list, new Random(seed))`, seed = `String.join("\u0000", sorted words).hashCode()`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10).
 
 #### Scenario: item-sort/R1-S1 Add an English sort item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -39,7 +39,7 @@ The type `sort` SHALL have the payload `{columns: [{title, words: [...]}]}`, as 
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged
 
 #### Scenario: item-sort/R1-S7 The student view lists the titles in order and the words in the seeded shuffled order
-- **GIVEN** the `sort` type and a payload with the columns `[{"title": "Animals", "words": ["cat", "dog", "horse"]}, {"title": "Fruits", "words": ["apple", "pear", "plum"]}]` (unit level: there is no student endpoint yet)
+- **GIVEN** the `sort` type and a payload with the columns `[{"title": "Animals", "words": ["cat", "dog", "horse"]}, {"title": "Fruits", "words": ["apple", "pear", "plum"]}]` (unit level)
 - **WHEN** `studentView` is called with the payload
 - **THEN** the result has exactly the properties `titles` and `words`, in this order, with `titles` equal to `["Animals", "Fruits"]` and `words` equal to `["cat", "horse", "apple", "pear", "dog", "plum"]` (the words sorted by `String.compareTo` are `["apple", "cat", "dog", "horse", "pear", "plum"]`; then shuffled with the seed `-340958345`, the hash of the sorted words joined with U+0000; a sort-only implementation fails), there is no column of a word and no other property
 

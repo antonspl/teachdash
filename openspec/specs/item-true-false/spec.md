@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `true-false`: statements with the ans
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a true / false item, and the student view hides the answers
-The type `true-false` SHALL have the payload `{allowNotStated?, statements}` of `{text, answer}` with `answer` `true`, `false` or `not-stated`, as items R1 and R4, stored as sent (a null `allowNotStated` is dropped). `studentView` SHALL return `{"allowNotStated": boolean, "statements": [{"text"}]}` as an allowlist, in stored order, without `answer`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S9). No student endpoint yet (#125): unit scenarios only.
+The type `true-false` SHALL have the payload `{allowNotStated?, statements}` of `{text, answer}` with `answer` `true`, `false` or `not-stated`, as items R1 and R4, stored as sent (a null `allowNotStated` is dropped). `studentView` SHALL return `{"allowNotStated": boolean, "statements": [{"text"}]}` as an allowlist, in stored order, without `answer`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S9).
 
 #### Scenario: item-true-false/R1-S1 Add an English true / false item with "not stated", it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -39,7 +39,7 @@ The type `true-false` SHALL have the payload `{allowNotStated?, statements}` of 
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged
 
 #### Scenario: item-true-false/R1-S7 The student view keeps the texts in order and has no answer, allowNotStated is false when missing, and a bad answer does not matter
-- **GIVEN** the `true-false` type and two payloads: `{"allowNotStated": true, "statements": [{"text": "Rome is in Italy.", "answer": "true"}, {"text": "Rome has a river called Seine.", "answer": "false"}, {"text": "The guide speaks Italian.", "answer": "not-stated"}]}` and `{"allowNotStated": null, "statements": [{"text": "Rome is in Italy.", "answer": "false"}]}` and a third `{"statements": [{"text": "Rome is in Italy.", "answer": null}, {"text": "Rome is big.", "answer": "garbage"}]}` (unit level: there is no student endpoint yet)
+- **GIVEN** the `true-false` type and two payloads: `{"allowNotStated": true, "statements": [{"text": "Rome is in Italy.", "answer": "true"}, {"text": "Rome has a river called Seine.", "answer": "false"}, {"text": "The guide speaks Italian.", "answer": "not-stated"}]}` and `{"allowNotStated": null, "statements": [{"text": "Rome is in Italy.", "answer": "false"}]}` and a third `{"statements": [{"text": "Rome is in Italy.", "answer": null}, {"text": "Rome is big.", "answer": "garbage"}]}` (unit level)
 - **WHEN** `studentView` is called with each payload, and with the second payload again with `"answer": "true"` and with `"answer": "false"`
 - **THEN** the first result has exactly the properties `allowNotStated` (true) and `statements`, with three statements in the stored order, each with exactly the property `text` (no `answer`, no index); the second has `allowNotStated` false (the property exists) and one statement with only `text`; the third still returns a view with the two texts only (`studentView` does not read `answer`); and the second payload with `"answer": "true"` and the same with `"answer": "false"` serialise to equal JSON
 

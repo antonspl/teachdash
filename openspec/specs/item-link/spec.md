@@ -6,7 +6,7 @@ A teacher adds and edits content items of the type `link`: an http or https URL,
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a link item, and the student view shows the url, the title and the note
-The type `link` SHALL have the payload `{url, title, note?}` (the payload's own `title`, not the item's), added and edited as items R1 and R4 and stored as sent (a `null` note is dropped). `studentView` SHALL return the allowlist `{url, title, note?}`, no `note` key when absent. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10). No student endpoint yet (#125): unit scenarios only.
+The type `link` SHALL have the payload `{url, title, note?}` (the payload's own `title`, not the item's), added and edited as items R1 and R4 and stored as sent (a `null` note is dropped). `studentView` SHALL return the allowlist `{url, title, note?}`, no `note` key when absent. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10).
 
 #### Scenario: item-link/R1-S1 Add an English link item with a note, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -44,7 +44,7 @@ The type `link` SHALL have the payload `{url, title, note?}` (the payload's own 
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged (the course, lesson and part levels are items R1-S6 and R1-S7)
 
 #### Scenario: item-link/R1-S8 The student view keeps the url, the title and the note and shows no note that is absent
-- **GIVEN** the `link` type and three payloads (unit level: there is no student endpoint yet): `{url: "https://example.com/a", title: "Dictionary", note: "Use it daily."}`, `{url: "https://пример.рф", title: "Словарь", note: null}` and `{url: "http://example.com", title: "Reading", note: null}`
+- **GIVEN** the `link` type and three payloads (unit level): `{url: "https://example.com/a", title: "Dictionary", note: "Use it daily."}`, `{url: "https://пример.рф", title: "Словарь", note: null}` and `{url: "http://example.com", title: "Reading", note: null}`
 - **WHEN** `studentView` is called with each payload
 - **THEN** each view is an instance of the allowlist record `LinkStudentView` whose record components are exactly `[url, title, note]` in this order (a field added to the payload and not to the view is not in it), holding the url and the title exactly as stored, and the note "Use it daily.", no note and no note, in this order
 
