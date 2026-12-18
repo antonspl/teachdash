@@ -26,6 +26,12 @@ Decided by the main agent on the engineer's delegation (unattended; each is the 
 - D-j Spring context merging is out of scope (#732 keeps its own part).
 - D-k Existing tests are changed in a tooling change with no tests gate: a fresh `reviewer` checks the test diff against the scenarios (no fewer assertions, no changed THEN) before the code gate.
 
+Review round (after the archive):
+
+- Engineer, verbatim: "сделай правки в 769ю". The review fixes land in this PR (the tasks of group 11).
+- Engineer, verbatim: "ускорь бекенд как-нибудь до <5 минут, либо вынеси в только в мейн часть тестов". Decided by the main agent on the engineer's delegation: both levers, the `slow` tag with `prTest`, the `format` job, and backend shards.
+- Measurements showed the same work varies 1.4 times by runner (`Test` 238 s on a fast runner, 353 s on a slow one), which is why the backend job is sharded in two.
+
 Spec critique decisions (round 1, decided by the main agent on the engineer's delegation, unattended):
 
 - F1: the e2e stack command is `docker compose -f compose.yaml -f infra/docker-compose.ci.yml`, the same files in the logs step; the override's build context is relative to the repo root.
