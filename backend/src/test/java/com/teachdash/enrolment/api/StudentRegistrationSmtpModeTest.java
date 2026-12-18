@@ -85,7 +85,7 @@ class StudentRegistrationSmtpModeTest extends SmtpModeTest {
 		// and the password response is 200
 		password.then().statusCode(200);
 		// and the student is in the teacher's list
-		list.then().statusCode(200).body("items.id", hasItem(registered.path("id")));
+		list.then().statusCode(200).body("items.id", hasItem(registered.<String>path("id")));
 		// and the student logs in with "new-password-1"
 		login.then().statusCode(200);
 	}
@@ -267,8 +267,8 @@ class StudentRegistrationSmtpModeTest extends SmtpModeTest {
 		worker.runDue();
 
 		// then both responses are 429 with code RATE_LIMITED and a Retry-After header
-		assertRateLimitedWithRetryAfter(first);
-		assertRateLimitedWithRetryAfter(second);
+		assertMailThrottled(first);
+		assertMailThrottled(second);
 		// and no account is created for the first address
 		assertEquals(0, usersWithEmail(newEmail));
 		// and the second student is not in teacher A's list and has no assignment

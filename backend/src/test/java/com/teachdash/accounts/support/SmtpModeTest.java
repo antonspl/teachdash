@@ -1,5 +1,9 @@
 package com.teachdash.accounts.support;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
@@ -97,5 +101,12 @@ public abstract class SmtpModeTest extends MailTest {
 
 	protected static void assertProperties(Response response, String... names) {
 		assertEquals(Set.of(names), propertiesOf(response), response.getBody().asString());
+	}
+
+	protected static void assertMailThrottled(Response response) {
+		response.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
+		long retryAfter = Long.parseLong(response.header("Retry-After"));
+		assertThat(retryAfter, greaterThanOrEqualTo(1L));
+		assertThat(retryAfter, lessThanOrEqualTo(3600L));
 	}
 }
