@@ -1642,7 +1642,7 @@ function LessonView({
     if (!draft?.unsaved) return
     ask(() => {
       dropDraft(draft)
-      pendingFocus.set(() => editorFallback.current?.focus())
+      pendingFocus.setOnScreen(() => editorFallback.current?.focus())
     }, opener)
   }
 
@@ -1735,7 +1735,7 @@ function LessonView({
     if (!draft || items.busy() || conflict?.itemId !== draft.itemId) return
     const proceed = () => {
       dropDraft(draft)
-      pendingFocus.set(() => editorFallback.current?.focus())
+      pendingFocus.setOnScreen(() => editorFallback.current?.focus())
     }
     // Nothing typed differs from the saved version: nothing is lost, so nothing is asked.
     if (!draft.unsaved) {
@@ -2168,7 +2168,8 @@ function LessonView({
   }, [drawerOpen, drawerBand])
 
   // A confirmed "Discard changes" acts once the dialog has closed (its cleanup has returned
-  // focus to the opener), before the focus that waits below.
+  // focus to the opener). It runs in this passive effect, so the focus it sets with
+  // `setOnScreen` is consumed by the `run` below in this same pass.
   useEffect(() => {
     const proceed = confirmed.current
     if (proceed === undefined || discarding) return

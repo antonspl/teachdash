@@ -1371,6 +1371,31 @@ test('[web-content-items/R8-S30] Within the pause a confirmed Discard or another
   expect(writes()).toEqual([])
 })
 
+test('A confirmed Discard focuses the Title field in the pass of the confirm, before the render that shows the saved text', async () => {
+  // given the item A open with unsaved changes, and a record of the box's text whenever the
+  // Title field takes the focus
+  backend([item('a1', 'theory', { text: 'Item A' })])
+  open('?item=a1')
+  await waitFor(() => expect(textArea().value).toBe('Item A'))
+  const title = titleField()
+  fireEvent.change(textArea(), { target: { value: 'Item A typed' } })
+  fireEvent.click(discardButton())
+  const dialog = await screen.findByRole('dialog')
+  const focusedWith: string[] = []
+  title.addEventListener('focus', () => focusedWith.push(textArea().value))
+
+  // when the teacher activates "Discard changes"
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: en.items.discard.confirm }),
+  )
+
+  // then the Title field holds the focus once, and took it while the box still held the typed
+  // text: the focus does not wait for a later render, where a focus change could precede it
+  await waitFor(() => expect(textArea().value).toBe('Item A'))
+  await waitFor(() => expect(document.activeElement).toBe(title))
+  expect(focusedWith).toEqual(['Item A typed'])
+})
+
 // The F1 to F3 fixes of the bug-hunting pass (M27, M33): the open item is gone for a list
 // answer, a Save that answered 404 after a leave, and the note of the gone state.
 const twoItems = () => [
