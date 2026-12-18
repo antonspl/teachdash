@@ -1013,22 +1013,39 @@ test('[web-client/R36-S23] A short phone viewport keeps all Profile actions reac
       const session = await page.context().newCDPSession(page)
       const x = Math.round(box.x + box.width / 2)
       const y = Math.round(box.y + box.height - inset)
-      // Closing the menu while the browser still ends the swipe (scrollend
-      // not yet fired) cut the next swipe short: it stopped after a few
-      // pixels in 3 to 7 of 100 runs under load.
-      const scrollEnded = menu.evaluate(
-        (node) =>
-          new Promise<void>((resolve) => {
-            node.addEventListener('scrollend', () => resolve(), { once: true })
-          }),
-      )
-      await session.send('Input.synthesizeScrollGesture', {
-        x,
-        y,
-        yDistance: -600,
-        gestureSourceType: 'touch',
+      // One swipe by touch events: Input.synthesizeScrollGesture sent a
+      // touchstart and a touchend without a touchmove in Linux Chromium, so
+      // nothing scrolled. The listener is added (awaited) before the swipe, and
+      // the menu is closed only after the browser reports the scroll ended: a
+      // swipe still ending while the menu closes cut the next one short.
+      const flag = `scrollEnded${width}`
+      await menu.evaluate((node, key) => {
+        Object.assign(window, { [key]: false })
+        node.addEventListener(
+          'scrollend',
+          () => Object.assign(window, { [key]: true }),
+          { once: true },
+        )
+      }, flag)
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x, y }],
       })
-      await scrollEnded
+      for (let step = 1; step <= 40; step++) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x, y: y - step * 15 }],
+        })
+      }
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      })
+      await expect
+        .poll(() =>
+          page.evaluate((key) => Reflect.get(window, key) === true, flag),
+        )
+        .toBe(true)
       await expect
         .poll(() => menu.evaluate((node) => node.scrollTop + node.clientHeight))
         .toBe(await menu.evaluate((node) => node.scrollHeight))
