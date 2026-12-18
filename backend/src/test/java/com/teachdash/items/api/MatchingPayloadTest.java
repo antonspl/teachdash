@@ -7,6 +7,7 @@ import static com.teachdash.items.support.MatchingPayloads.pair;
 import static com.teachdash.items.support.MatchingPayloads.pairs;
 import static com.teachdash.items.support.MatchingPayloads.payload;
 import static com.teachdash.items.support.MatchingPayloads.rawPairs;
+import static com.teachdash.support.EchoCheck.assertNoEcho;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
@@ -41,13 +42,6 @@ class MatchingPayloadTest extends ItemApiTest {
 				.body("payload", equalTo(sent))
 				.body("position", equalTo(position));
 		assertStoredPayload(UUID.fromString(response.path("id")), json(sent));
-	}
-
-	private static void assertNoEcho(Response response, String... fragments) {
-		response.then().body(not(containsString("rejectedValue")));
-		for (String fragment : fragments) {
-			response.then().body(not(containsString(fragment)));
-		}
 	}
 
 	@Test

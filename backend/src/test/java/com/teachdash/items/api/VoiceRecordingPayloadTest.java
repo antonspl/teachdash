@@ -1,11 +1,10 @@
 package com.teachdash.items.api;
 
+import static com.teachdash.support.EchoCheck.assertNoEcho;
 import static com.teachdash.items.support.VoiceRecordingPayloads.EMOJI;
 import static com.teachdash.items.support.VoiceRecordingPayloads.json;
 import static com.teachdash.items.support.VoiceRecordingPayloads.payload;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
@@ -96,11 +95,7 @@ class VoiceRecordingPayloadTest extends ItemApiTest {
 		// and no body contains a rejectedValue, "Привет" or the sent text
 		for (Response response : List.of(noPrompt, nullPrompt, emptyPrompt, blankPrompt, emptyText, blankText,
 				longCyrillic, longEmoji, longText, numberPrompt, arrayText, nulInText, surrogate, unknown)) {
-			response.then()
-					.body(not(containsString("rejectedValue")))
-					.body(not(containsString("Привет")))
-					.body(not(containsString("aaaaaaaaaa")))
-					.body(not(containsString("ЯЯЯЯЯЯЯЯЯЯ")));
+			assertNoEcho(response, "Привет", "aaaaaaaaaa", "ЯЯЯЯЯЯЯЯЯЯ");
 		}
 		// and the part has no item
 		assertEquals(0, countItems(setup.part()));

@@ -1,6 +1,5 @@
 package com.teachdash.answers.support;
 
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
@@ -22,6 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import com.teachdash.items.support.GapFillPayloads;
 import com.teachdash.studentcontent.support.StudentContentApiTest;
+import com.teachdash.support.EchoCheck;
 import com.teachdash.support.TestClient;
 
 /**
@@ -106,11 +106,8 @@ public abstract class AnswersApiTest extends StudentContentApiTest {
 	protected static void assertErrors(Response response, List<Map<String, String>> expected, String... absent) {
 		response.then().statusCode(400)
 				.body("code", equalTo("VALIDATION_FAILED"))
-				.body("errors", equalTo(expected))
-				.body(not(containsString("rejectedValue")));
-		for (String value : absent) {
-			response.then().body(not(containsString(value)));
-		}
+				.body("errors", equalTo(expected));
+		EchoCheck.assertNoEcho(response, absent);
 	}
 
 	protected static Map<String, String> error(String field, String code) {

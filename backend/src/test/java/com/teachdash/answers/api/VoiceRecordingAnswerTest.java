@@ -1,5 +1,6 @@
 package com.teachdash.answers.api;
 
+import static com.teachdash.support.EchoCheck.assertAbsent;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
@@ -197,7 +198,7 @@ class VoiceRecordingAnswerTest extends VoiceAnswersApiTest {
 			assertEquals(bodyOf(responses.get(0)), bodyOf(response));
 			for (String id : ids) {
 				if (!id.isEmpty()) {
-					response.then().body(not(containsString(id)));
+					assertAbsent(response, id);
 				}
 			}
 		}

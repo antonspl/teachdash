@@ -1,5 +1,7 @@
 package com.teachdash.items.api;
 
+import static com.teachdash.support.EchoCheck.assertNoEcho;
+import static com.teachdash.support.EchoCheck.assertAbsent;
 import static com.teachdash.items.support.AudioPayloads.EMOJI;
 import static com.teachdash.items.support.AudioPayloads.payload;
 import static com.teachdash.items.support.AudioPayloads.replacing;
@@ -115,7 +117,7 @@ class AudioPayloadTest extends ItemApiTest {
 		for (int i = 0; i < bad.length; i++) {
 			assertSingleError(invalid.get(i), "payload.mediaId", "INVALID_FORMAT");
 			// and no body contains the sent value
-			invalid.get(i).then().body(not(containsString(bad[i].strip())));
+			assertAbsent(invalid.get(i), bad[i].strip());
 		}
 		// and the part has no item and no link
 		assertEquals(0, countItems(setup.part()));
@@ -211,8 +213,7 @@ class AudioPayloadTest extends ItemApiTest {
 		assertCreated(responses.get(6), withScript(a1, "\u00A0"));
 		// and no body contains the sent text, and the part has exactly one item
 		for (Response response : responses.subList(0, 6)) {
-			response.then().body(not(containsString("яяяя"))).body(not(containsString("zzzz")))
-					.body(not(containsString(EMOJI)));
+			assertAbsent(response, "яяяя", "zzzz", EMOJI);
 		}
 		assertEquals(1, countItems(setup.part()));
 	}
@@ -284,7 +285,7 @@ class AudioPayloadTest extends ItemApiTest {
 		expectValidation(e, error("payload.scriptHidden", "INVALID_TYPE"));
 		// and no body contains the rejected value, and the part has no item
 		for (Response response : List.of(a, b, c, d, e)) {
-			response.then().body(not(containsString("rejectedValue"))).body(not(containsString("zzzz")));
+			assertNoEcho(response, "zzzz");
 		}
 		assertEquals(0, countItems(setup.part()));
 	}

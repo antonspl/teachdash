@@ -1,6 +1,6 @@
 package com.teachdash.lessons.api;
 
-import static org.hamcrest.MatcherAssert.assertThat;
+import static com.teachdash.support.EchoCheck.assertAbsent;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
@@ -245,9 +245,7 @@ class CreateLessonTest extends ApiTest {
 		// and no body echoes the rejected title
 		list.then().body(not(containsString("Grammar")));
 		number.then().body("instance", equalTo(path));
-		Map<String, Object> errorBody = new HashMap<>(number.jsonPath().getMap("$"));
-		errorBody.remove("instance", path);
-		assertThat("Rejected numeric title in error response", errorBody.toString(), not(containsString("123")));
+		assertAbsent(number, "123");
 		bool.then().body(not(containsString("true")));
 		// and the course has no lesson
 		assertEquals(0, countLessons(course));

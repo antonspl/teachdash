@@ -1,6 +1,6 @@
 package com.teachdash.courses.api;
 
-import static org.hamcrest.MatcherAssert.assertThat;
+import static com.teachdash.support.EchoCheck.assertAbsent;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
@@ -375,10 +375,7 @@ class RenameCourseTest extends ApiTest {
 					.body("code", equalTo("VALIDATION_FAILED"))
 					.body("errors", equalTo(List.of(error("title", "INVALID_TYPE"))))
 					.body(not(containsString("true")));
-			String requestPath = response == renameNumber || response == renameBoolean ? path : COURSES;
-			Map<String, Object> errorBody = new HashMap<>(response.jsonPath().getMap("$"));
-			errorBody.remove("instance", requestPath);
-			assertThat("Rejected numeric title in error response", errorBody.toString(), not(containsString("123")));
+			assertAbsent(response, "123");
 		}
 		renameNumber.then().body("instance", equalTo(path));
 		// and the title is still "Grammar" and teacher A has one course
