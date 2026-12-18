@@ -217,7 +217,7 @@ A teacher SHALL be able to remove a student assigned to them. Removal deletes th
 - **THEN** the removal response is 204, the teacher's link response is 410 with code `LINK_INVALID`, the admin's link response is 200, and the student logs in with "admin-password-1"
 
 #### Scenario: student-enrolment/R4-S17 A failed removal changes nothing
-- **GIVEN** a student without a password, assigned to teacher A, with an unused set-password link issued by teacher A, and a database trigger that fails the delete of the assignment of this student only
+- **GIVEN** a student without a password, assigned to teacher A, with an unused set-password link issued by teacher A, and a database trigger that fails the update that voids this student's unused links (`one_time_tokens`) for this student only
 - **WHEN** teacher A removes the student and the link is then used to set the password "new-password-1"
 - **THEN** the removal response is 500, the student is still in teacher A's list, the link response is 200, and the student logs in with "new-password-1"
 
