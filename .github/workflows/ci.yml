@@ -41,10 +41,10 @@ jobs:
       - name: Resolve dependencies
         working-directory: backend
         run: |
-          # Maven Central answers 429 now and then when the Gradle cache misses: compile the tests
-          # and configure the test task (no test runs) with retries, so the Test step fails only on tests.
+          # Maven Central answers 429 now and then when the Gradle cache misses: compile the tests,
+          # download the test runtime and configure the test task (no test runs) with retries, so the Test step fails only on tests.
           for attempt in 1 2 3; do
-            ./gradlew testClasses && ./gradlew test --dry-run && exit 0
+            ./gradlew testClasses resolveTestDependencies && ./gradlew test --dry-run && exit 0
             echo "dependency resolution failed (attempt $attempt)"
             sleep 30
           done
