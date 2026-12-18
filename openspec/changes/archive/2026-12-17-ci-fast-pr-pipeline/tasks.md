@@ -5,8 +5,8 @@ This is a tooling change with `skip_specs: true`. The spec gate covers the propo
 ## 1. Slow backend tests (point 3)
 
 - [x] 1.1 Set `teachdash.live.heartbeat=100ms` in `backend/src/test/resources/application-test.properties`, and make the group A "nothing came" checks read until 3 keepalive comments (`live/support/LiveEventApiTest.java`, `LiveAnswerChangeApiTest.java`, `live/api/LiveEventStreamApiTest.java`, `LiveEventAnswerApiTest.java`). Proof: `cd backend && ./gradlew test --tests 'com.teachdash.live.*'` passes and its summed time is reported (about 64 s against 233 s before).
-- [x] 1.2 Pin `LiveEventClosingApiTest` to `teachdash.live.heartbeat=2s` with `@TestPropertySource` (its `Retry-After` assertions compare `heartbeat.toSeconds()`, which is 0 at 100 ms). Shorten the group B constants: 2 s to 500 ms (`LiveAnswerRestartExpiredApiTest`, `LiveAnswerUpdatedExpiredApiTest`, `LiveEventExpiredSessionApiTest`, `LiveEventPublishedEndApiTest`), 1 s to 250 ms (`LiveDraftApiTest` `QUIET`), 5 s to 1 s (`LiveDraftDropApiTest`). Proof: the same live package run passes; the diff changes no assertion and no THEN; `LiveEventClosingApiTest` still asserts the heartbeat in seconds.
-- [x] 1.3 `JobPollerGuardTest`: call `shutdown()` on a thread, wait 300 ms, keep the same `assertNull`, release the latch, join, add one assertion that the outcome is `finished`. Proof: the test passes and its time drops from about 10 s.
+- [x] 1.2 Pin `LiveEventClosingApiTest` to `teachdash.live.heartbeat=2s` with `@TestPropertySource` (its `Retry-After` assertions compare `heartbeat.toSeconds()`, which is 0 at 100 ms). Shorten the group B fixed windows to 1 s (`LiveAnswerRestartExpiredApiTest`, `LiveAnswerUpdatedExpiredApiTest`, `LiveEventExpiredSessionApiTest`, `LiveEventPublishedEndApiTest`, `LiveDraftApiTest` `QUIET`, `LiveDraftDropApiTest` from 5 s); after the review fixes the quiet read drains what is queued, then needs 3 keepalive comments and at least 1 s, and fails when the comments do not arrive. Proof: the same live package run passes; the diff changes no assertion and no THEN; `LiveEventClosingApiTest` still asserts the heartbeat in seconds.
+- [x] 1.3 `JobPollerGuardTest`: call `shutdown()` on a thread, wait until that thread is blocked (it fails if the thread ends first), keep the same `assertNull`, release the latch, join, assert the thread is no longer alive and the outcome is `finished`. Proof: the test passes and its time drops from about 10 s.
 - [x] 1.4 Flake check (D-i): run the live package at least 5 times locally at the 100ms heartbeat. Proof: the counts (passed/failed per run) go to Proofs. Any failure: stop and apply the D-h fallback (task 6.1) for the flaky class, or fix the wait. Result: 12 runs, no live API test failed; the only failure is the unrelated flake `InProcessLiveEventHubPresenceTickTest` D24 (also fails on the baseline), counts in the proofs report.
 - [x] 1.5 Test diff review (D-k): a fresh `reviewer` checks the whole test diff against the existing scenarios: no fewer assertions, no changed THEN, only the wait mechanism changed (plus the one added assertion), including that `LiveEventClosingApiTest` keeps its `Retry-After` check meaningful (pinned to 2s). Proof: the reviewer's report has no open finding; fixes are committed. Result: reviewer-1 F1 fixed in e6fb6e71, closed by reviewer-2.
 
@@ -55,13 +55,28 @@ This is a tooling change with `skip_specs: true`. The spec gate covers the propo
 
 ## 9. Slow tag (fallback D-h, built after the archive)
 
-- [x] 9.1 Tag the live SSE API tests `@Tag("slow")` (on `LiveEventApiTest`), add the task `prTest` (same configuration as `test`, excludes `slow`), and run `prTest` on a PR and the full `test` on `main` and `workflow_dispatch` in the `Test` step.
-- [x] 9.2 Move `spotlessCheck` to the job `format`, a need of `ci-ok` and `main-red`.
-- [x] 9.3 Texts: `CONTRIBUTING.md`, `openspec/workflow.md`, `implementer.md` with `frontend-implementer.md`, `code-gate-reviewer.md`, `orchestrator.md`: a PR does not run the slow backend tests; run them locally for a change under `com.teachdash.live`.
+- [x] 9.1 Tag the live SSE API tests and `MediaCleanupScheduleTest` `@Tag("slow")` (on `LiveEventApiTest` and `MediaCleanupScheduleTest`), add the task `prTest` (same configuration as `test`, excludes `slow`), and run `prTest` on a PR and the full `test` on `main` and `workflow_dispatch` in the `Test` step. Proof: PR run 50256412620 (head bd4a0ccb): all jobs green, `backend` 365 s, `Test` 353 s; PR run 50257495979 (head 51fb5e01): `backend` green in 249 s, `Test` 238 s.
+- [x] 9.2 Move `spotlessCheck` to the job `format`, a need of `ci-ok` and `main-red`. Proof: both PR runs above have the `format` job; the CI proof on the pushed head is in 10.5.
+- [x] 9.3 Texts: `CONTRIBUTING.md`, `openspec/workflow.md`, `implementer.md` with `frontend-implementer.md`, `code-gate-reviewer.md`, `orchestrator.md`: a PR does not run the slow backend tests; run them locally for a change under `com.teachdash.live`. Proof: the texts name the tag and `prTest`; `scripts/flow/test` 1177 passed, 0 failed on e04d5a6b.
 
 ## 10. Backend shards (after the archive)
 
-- [x] 10.1 `-PtestShard=<i>/<n>` in `backend/build.gradle.kts` (stable hash of the top-level class name; malformed value fails the build), for `test` and `prTest`.
-- [x] 10.2 `ci.yml`: the job `backend` is a matrix of two shards, `-PtestShard=<shard>/2`, the Postgres image pulled in the background, artifact names with the shard.
-- [x] 10.3 `scripts/flow/ci-watch` treats `backend (<n>)` as the backend job and "only backend failed" as "every failed job is a backend job"; cases in `scripts/flow/test` for `ci-watch`, `main-red` and `flake`.
-- [x] 10.4 Texts: `CONTRIBUTING.md` and the section "Backend shards" in `design.md`.
+- [x] 10.1 `-PtestShard=<i>/<n>` in `backend/build.gradle.kts` (stable hash of the top-level class name; malformed value fails the build), for `test` and `prTest`. Proof: `--test-dry-run` sums: `test` 1962 = 1017 + 945, `prTest` 1856 = 989 + 867; shard balance by summed class time 183 s and 188 s.
+- [x] 10.2 `ci.yml`: the job `backend` is a matrix of two shards, `-PtestShard=<shard>/2`, the Postgres image pulled in the background, artifact names with the shard. Proof: the matrix on CI is read in 10.5.
+- [x] 10.3 `scripts/flow/ci-watch` treats `backend (<n>)` as the backend job and "only backend failed" as "every failed job is a backend job"; cases in `scripts/flow/test` for `ci-watch`, `main-red` and `flake`. Proof: `scripts/flow/test` 1177 passed, 0 failed on e04d5a6b.
+- [x] 10.4 Texts: `CONTRIBUTING.md` and the section "Backend shards" in `design.md`. Proof: PR run 50257495979 (head 51fb5e01) had `backend` 249 s and `Test` 238 s on a fast runner, PR run 50256412620 `Test` 353 s on a slow one (1.4 times); `frontend` of the second run failed on the flaky Vitest test web-item-matching/R1-S6 (#779), not on this change.
+- [ ] 10.5 CI proof on the pushed head. Read from the runs of the pushed head and write here: `backend (1)` and `backend (2)` with the `Test` step time of each (both under 5 minutes); the `format` job green; on a `workflow_dispatch` run of the branch: the full `test` with the slow tests in both shards, the three e2e jobs (desktop Chromium, phone Chrome, phone Safari) and `ci-ok` green.
+
+## 11. Review findings of PR #769 (after the archive)
+
+Findings 1 to 7 are pasted verbatim in `.agents/reports/flaky-tests-fix/review-769.md`.
+
+- [x] 11.1 Finding 1: `EditorPane` skips `scrollIntoView` while a pointer is down (a `pressing` ref, cleared on a document `pointerup` or `pointercancel`, and on a key). Proof: a Vitest test with the press and the release; it fails on the old source.
+- [x] 11.2 Finding 2: `ItemPicker` clears `pressingPanel` on a document-level `pointerup` or `pointercancel`. Proof: the `ItemPicker` test "released outside" fails on the old source.
+- [x] 11.3 Finding 3: the field that loses the window is recorded on the window `blur` and on a hidden tab, not read from `document.hasFocus()` in the field's blur; a pointer press clears the record (F17 of round 6). Proof: two Vitest tests (window blur, hidden tab) and a press step, which fail without the change. Not run on iPhone Safari or Android Chrome.
+- [x] 11.4 Finding 4: `scripts/flow/main-red` (and `flake`) search the issue title as one quoted phrase and match the exact title in `jq`. Proof: the `scripts/flow/test` case pins the quoted search; `scripts/flow/test` 1177 passed, 0 failed.
+- [x] 11.5 Finding 5: the quiet read in `SseStream` drains the queued items first, then counts 3 further comments. Proof: the live package, 5 runs of 5 green.
+- [x] 11.6 Finding 6: the negative windows are at least 1 s and the read fails when the 3 comments do not arrive. Proof: the live package, 5 runs of 5 green.
+- [x] 11.7 Finding 7: `JobPollerGuardTest` waits until the shutdown thread is blocked and asserts it finished. Proof: `JobPollerGuardTest` 20 runs of 20 green.
+
+Local proof of the review fixes: Vitest 51 of 51 twenty times; 4 of the new tests fail on the old source.
