@@ -1,6 +1,7 @@
 package com.teachdash.live.support;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -18,6 +19,7 @@ import com.teachdash.items.support.FreeTextPayloads;
 import com.teachdash.items.support.GapFillPayloads;
 import com.teachdash.live.support.SseStream.Event;
 import com.teachdash.live.support.SseStream.Item;
+import com.teachdash.media.support.LogCapture;
 import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
@@ -119,5 +121,29 @@ public abstract class LiveEventApiTest extends LiveSessionApiTest {
 		List<Item> items = readQuiet(stream);
 		assertTrue(items.stream().noneMatch(Event.class::isInstance), items.toString());
 		assertTrue(items.stream().noneMatch(SseStream.Closed.class::isInstance), "the stream was closed");
+	}
+
+	/** The 429 or 404 answer of a stream request is a problem+json of the code and has no errors property. */
+	protected static JsonNode assertProblemWithoutErrors(SseStream response, int status, String code) {
+		assertEquals(status, response.status());
+		assertTrue(response.contentType().startsWith("application/problem+json"), response.contentType());
+		JsonNode problem = response.problem();
+		assertEquals(code, problem.get("code").asString());
+		assertFalse(problem.has("errors"));
+		return problem;
+	}
+
+	protected static String closeLine(LogCapture log, UUID session) throws InterruptedException {
+		String prefix = "Live stream closed for session " + session;
+		for (int i = 0; i < 100; i++) {
+			String line = log.infoMessages("InProcessLiveEventHub").stream()
+					.filter(message -> message.startsWith(prefix))
+					.findFirst().orElse(null);
+			if (line != null) {
+				return line;
+			}
+			Thread.sleep(100);
+		}
+		return null;
 	}
 }
