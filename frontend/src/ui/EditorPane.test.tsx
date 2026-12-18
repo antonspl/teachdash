@@ -498,3 +498,58 @@ test('[web-content-items/R10-S9] On the phone editor view a field that takes the
     Element.prototype.scrollIntoView = original
   }
 })
+
+test('[web-content-items/R10-S9] A radio of a true/false item reveals its whole row: the label is scrolled, not the box', () => {
+  const scroll = vi.fn()
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = scroll
+  try {
+    const statements = item({
+      type: 'true-false',
+      payload: {
+        allowNotStated: false,
+        statements: [{ text: 'The sky is blue.', answer: 'true' }],
+      },
+    })
+    render(<EditorPane view={shown({ item: statements })} phone />)
+    const radio = within(pane()).getAllByRole('radio')[0]
+    const row = radio.closest('label')
+    expect(row).not.toBeNull()
+
+    act(() => radio.focus())
+
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll.mock.contexts[0]).toBe(row)
+  } finally {
+    Element.prototype.scrollIntoView = original
+  }
+})
+
+test('[web-content-items/R10-S9] A field that gets the focus back with the window is not scrolled again, and one that gets it later is', () => {
+  const scroll = vi.fn()
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = scroll
+  const hasFocus = vi.spyOn(document, 'hasFocus')
+  try {
+    render(<EditorPane view={shown()} phone />)
+    const text = within(pane()).getByRole('textbox', { name: /text/i })
+    act(() => text.focus())
+    expect(scroll).toHaveBeenCalledTimes(1)
+    scroll.mockClear()
+
+    // the window loses the focus: the field blurs with it, then focuses again
+    hasFocus.mockReturnValue(false)
+    act(() => text.blur())
+    hasFocus.mockReturnValue(true)
+    act(() => text.focus())
+    expect(scroll).not.toHaveBeenCalled()
+
+    // an ordinary blur and focus scrolls as before
+    act(() => text.blur())
+    act(() => text.focus())
+    expect(scroll).toHaveBeenCalledTimes(1)
+  } finally {
+    hasFocus.mockRestore()
+    Element.prototype.scrollIntoView = original
+  }
+})
