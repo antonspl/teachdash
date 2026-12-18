@@ -4,6 +4,7 @@ import java.security.Principal;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -15,7 +16,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.accounts.api.dto.LinkResponse;
+import com.teachdash.accounts.api.dto.MailedTo;
+import com.teachdash.accounts.domain.MailDelivery;
+import com.teachdash.accounts.domain.MailDeliveryProperties;
+import com.teachdash.accounts.domain.MailedAccount;
 import com.teachdash.common.search.PagedResponse;
+import com.teachdash.enrolment.api.dto.MailedStudent;
 import com.teachdash.enrolment.api.dto.RegisterStudentRequest;
 import com.teachdash.enrolment.api.dto.RegisteredStudent;
 import com.teachdash.enrolment.api.dto.UpdateStudentLanguageRequest;
@@ -40,33 +46,46 @@ class TeacherStudentController {
 	private final StudentRemovalService removal;
 	private final StudentResetLinkService resetLinks;
 	private final StudentLanguageService languages;
+	private final MailDeliveryProperties delivery;
 
 	TeacherStudentController(
 			StudentRegistrationService registration,
 			EnrolmentQueryService queries,
 			StudentRemovalService removal,
 			StudentResetLinkService resetLinks,
-			StudentLanguageService languages) {
+			StudentLanguageService languages,
+			MailDeliveryProperties delivery) {
 		this.registration = registration;
 		this.queries = queries;
 		this.removal = removal;
 		this.resetLinks = resetLinks;
 		this.languages = languages;
+		this.delivery = delivery;
 	}
 
 	@PostMapping("/api/teacher/students")
-	@ResponseStatus(HttpStatus.CREATED)
-	RegisteredStudent registerStudent(
+	ResponseEntity<Object> registerStudent(
 			@Valid @RequestBody RegisterStudentRequest request,
 			Principal principal) {
 		UUID teacherId = UUID.fromString(principal.getName());
-		return RegisteredStudent.of(
-				registration.register(
-						teacherId,
-						request.name(),
-						request.email(),
-						request.timeZone(),
-						request.nativeLanguage()));
+		if (delivery.delivery() == MailDelivery.SMTP) {
+			MailedAccount mailed = registration.registerMailed(
+					teacherId,
+					request.name(),
+					request.email(),
+					request.timeZone(),
+					request.nativeLanguage());
+			return ResponseEntity.status(HttpStatus.CREATED)
+					.body(new MailedStudent(mailed.id(), mailed.mailedTo()));
+		}
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(RegisteredStudent.of(
+						registration.register(
+								teacherId,
+								request.name(),
+								request.email(),
+								request.timeZone(),
+								request.nativeLanguage())));
 	}
 
 	@GetMapping("/api/teacher/students")
@@ -103,9 +122,13 @@ class TeacherStudentController {
 	}
 
 	@PostMapping("/api/teacher/students/{id}/reset-link")
-	@ResponseStatus(HttpStatus.CREATED)
-	LinkResponse issueResetLink(@PathVariable UUID id, Principal principal) {
+	ResponseEntity<Object> issueResetLink(@PathVariable UUID id, Principal principal) {
 		UUID teacherId = UUID.fromString(principal.getName());
-		return new LinkResponse(resetLinks.issueResetLink(id, teacherId));
+		if (delivery.delivery() == MailDelivery.SMTP) {
+			MailedAccount mailed = resetLinks.issueMailedResetLink(id, teacherId);
+			return ResponseEntity.status(HttpStatus.ACCEPTED).body(new MailedTo(mailed.mailedTo()));
+		}
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(new LinkResponse(resetLinks.issueResetLink(id, teacherId)));
 	}
 }
