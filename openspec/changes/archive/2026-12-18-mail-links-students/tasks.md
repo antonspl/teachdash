@@ -32,7 +32,7 @@ Note: the change was archived before the final review and R16 was synced into `o
 - [x] 5.2 Add the per-teacher limiter in `enrolment/domain` (design D10) and call it in `StudentRegistrationService` (mailed register and assign path) and `StudentResetLinkService.issueMailedResetLink`; add the properties to `application.properties`; verify R16-S1 to S9 pass
 - [x] 5.3 Client fix (design D11): `frontend/src/api/teacherStudents.ts` and the students page accept `{mailedTo}` without a link (no error, no link block); a body with neither still fails; Vitest tests for both answers and for the neither case; no new UI or string
 - [x] 5.4 Run `./gradlew cleanTest test`, `scripts/check-scenario-coverage.sh` and the frontend lint, typecheck and Vitest; verify all are green
-- [ ] 5.5 Code-gate F2-F4: R16-S10 test (assign path), stronger no-link-block checks in StudentsPage.test.tsx, drop the unneeded test-property lift
+- [x] 5.5 Code-gate F2-F4: R16-S10 test (assign path), stronger no-link-block checks in StudentsPage.test.tsx, drop the unneeded test-property lift
 
 ## Workflow follow-up
 
