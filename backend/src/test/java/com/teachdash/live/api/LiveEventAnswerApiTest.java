@@ -82,10 +82,15 @@ class LiveEventAnswerApiTest extends LiveEventApiTest {
 		JsonNode entries = json(read);
 		assertEquals(1, entries.size());
 		assertEquals(item.toString(), entries.get(0).get("itemId").asString());
-		// and the streams of "Anna" and "Boris" receive nothing
+		// and the streams of "Anna" receive one answer-updated with exactly the item id and no answer-saved
 		annaStream.awaitEvent("state");
 		borisStream.awaitEvent("state");
+		Event updated = annaStream.awaitEvent();
+		assertEquals("answer-updated", updated.name());
+		assertEquals(Set.of("itemId"), keys(updated.json()));
+		assertEquals(item.toString(), updated.json().get("itemId").asString());
 		assertOpenAndQuiet(annaStream);
+		// and the stream of "Boris" receives nothing
 		assertOpenAndQuiet(borisStream);
 	}
 
