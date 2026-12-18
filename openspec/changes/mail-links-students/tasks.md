@@ -14,10 +14,10 @@
 
 ## 3. Implementation
 
-- [ ] 3.1 `StudentRegistrationService.register` and `assignExisting`: in `smtp` mode queue the `set-password` mail with the new link in the same transaction and return the student's id and stored email; `response` mode unchanged (design D1, D3); verify R1-S19 to R1-S28 pass
-- [ ] 3.2 `StudentResetLinkService.issueResetLink`: in `smtp` mode `issueMailedLink` with the `reset-password` template; `response` mode unchanged; verify R12-S10 to R12-S18 pass
-- [ ] 3.3 `TeacherStudentController` and the DTOs: 201 `{id, mailedTo}` and 202 `{mailedTo}` in `smtp` mode, today's shapes in `response` mode (design D2); verify accounts R17-S6 passes (R7-S8 and R17-S1 passed already and must stay green)
-- [ ] 3.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green, the approved tests are unchanged, no `STUB` comment is left and this change adds no log line
+- [x] 3.1 `StudentRegistrationService.register` and `assignExisting`: in `smtp` mode queue the `set-password` mail with the new link in the same transaction and return the student's id and stored email; `response` mode unchanged (design D1, D3); verify R1-S19 to R1-S28 pass
+- [x] 3.2 `StudentResetLinkService.issueResetLink`: in `smtp` mode `issueMailedLink` with the `reset-password` template; `response` mode unchanged; verify R12-S10 to R12-S18 pass
+- [x] 3.3 `TeacherStudentController` and the DTOs: 201 `{id, mailedTo}` and 202 `{mailedTo}` in `smtp` mode, today's shapes in `response` mode (design D2); verify accounts R17-S6 passes (R7-S8 and R17-S1 passed already and must stay green)
+- [x] 3.4 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green, the approved tests are unchanged, no `STUB` comment is left and this change adds no log line
 
 ## 4. Checks
 
