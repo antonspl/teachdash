@@ -66,6 +66,14 @@ jobs:
           name: backend-test-reports
           path: backend/build/reports/tests/
           retention-days: 7
+      # Per-class times of every run, to see where the Test step's time goes.
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-results
+          path: backend/build/test-results/**/*.xml
+          retention-days: 7
 
   format:
     runs-on: ubuntu-latest
