@@ -763,12 +763,14 @@ test('[web-content-items/R5-S13] An error that is not a parse error is caught pe
 
 test('[web-content-items/R5-S13] A formula of 990 nested brace pairs does not throw', () => {
   const tex = `${'{'.repeat(990)}x${'}'.repeat(990)}`
-  // jsdom builds a 990-deep tree in 1 to 3 s; the one-second bound is proven in a browser.
+  // jsdom builds a 990-deep tree in `katex.render` in about 2.5 s alone (12 ms for
+  // `renderToString`) and in 3 to 17 s under 10 CPU burners, so the timeout is 60 s; the
+  // one-second bound is proven in a browser.
   const root = show(`a $${tex}$ b`)
   expect(root.querySelectorAll('.katex').length + errorNodes(root).length).toBe(
     1,
   )
-}, 20000)
+}, 60000)
 
 test('[web-content-items/R5-S14] A display formula may span lines inside one paragraph', () => {
   const root = show('before\n$$\nE = mc^2\n$$\nafter')

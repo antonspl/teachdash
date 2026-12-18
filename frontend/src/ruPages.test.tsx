@@ -14,6 +14,7 @@ import { App } from './App'
 import { leaves } from './i18n/bundleTools'
 import en from './i18n/en.json'
 import ru from './i18n/ru.json'
+import { fewTimeZones } from './test-timezones'
 import { setWide } from './test-viewport'
 
 // Pages, dialogs and message states with the UI language Russian: no text on them
@@ -37,13 +38,17 @@ const enValues = new Set(
     .filter((text) => !ALLOW.has(text)),
 )
 
+let zoneList: ReturnType<typeof fewTimeZones>
+
 beforeEach(async () => {
   vi.stubGlobal('fetch', fetchMock)
+  zoneList = fewTimeZones()
   await i18next.changeLanguage('ru')
 })
 
 afterEach(async () => {
   cleanup()
+  zoneList.mockRestore()
   fetchMock.mockReset()
   vi.unstubAllGlobals()
   await i18next.changeLanguage('en')
