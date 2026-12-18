@@ -1,0 +1,62 @@
+# Proposal
+
+## Why
+
+The owner's goals for CI are short tests, a green `main` after a merge, and every test running at least on `main`. After #751 (PR #769) the full backend suite and the 3-project e2e suite run on every push to `main` with no retries, so every flaky test turns `main` red and `main-red` opens or updates an issue. On 2026-12-18 31 open issues had "flaky" in the title. They are merged into #779 (each closed issue keeps its failure records). This change finds the root cause of each flaky test and fixes it, in one pull request stacked on `ci-fast-pr-pipeline` (PR #769).
+
+## Scope
+
+Part of #779 (or "Closes #779" if nothing is parked). `skip_specs: true`: no spec delta; no scenario is added, removed or changed. A product fix that an existing scenario already requires adds no scenario. If a fix turns out to need a changed THEN, the scenario is changed in the same PR and listed under "Engineer must look".
+
+By group (details and causes in `design.md`):
+
+- Backend (10 issues): #627 (echo checks hit hex or digit values inside the random UUID of `ProblemDetail.instance`), #654 and #722 (the same test, `NumericAnswerTest` R3-S3), #665, #728, #777, #764 (a 000 ms instant serialised without milliseconds: product defect), #721 (fixed sleeps), #729 and #730 (D24, already fixed in PR #769: verification only). Extra records from #779's comments: `InProcessLiveEventHubStateTest` (line 207, run 50182878927) and `JoinLinkLowestCountDroppedTest` R11-S7 (local `Connection reset`). If the cause of the 6 failures of the `LiveEventClosingApiTest` split in PR #769 is found, it is fixed here.
+- Vitest (8 issues): #633, #669, #693, #714, #750, #756, #774, #775. Extra records: numeric Editor R1-S8 and matching R1-S6 (run 50204044363), `LessonPage` R16-S5 (same run), true-false Editor R2-S7, `ItemEditor` R7-S7, test Editor R1-S4, `CourseStudents.test.tsx:1031` and the latent copies of the same patterns. #624 stays its own issue; the PR says it is reduced, not closed. 
+- Playwright (13 issues): #623, #647, #653, #664, #675, #680, #691 (with the sibling `items.spec.ts` R8-S27), #705, #711 (not reproduced), #745, #746, #759, #778.
+
+## By the owner's written decision: rules set aside
+
+By the owner's written decision (Clarifications, decision 3) this change sets aside, for this change only: the "one layer" rule, the tooling rule "touches nothing under `backend/src/main`, `frontend/src`" and the size limit. It may fix a product defect where that is the root cause (`frontend/src` or `backend/src/main`). Because it touches `frontend/src` beyond test files, the `frontend-spec-critic` reviews it. No scenario change is expected.
+
+## Not allowed as a fix
+
+Retries, a longer timeout alone without a named cause, a skip, fewer assertions, a changed THEN. A test that cannot be reproduced after a real attempt gets its most likely cause fixed (from the failure records) and is listed as "not reproduced" in Proofs.
+
+## Clarifications
+
+Engineer's messages (owner, 2026-12-18, word for word):
+
+- "объедини все flaky тесты в одну таску и пофикси их, когда закончишь с этим. Завтра сутра вмёржу оба ПРа"
+- "делай всё сам пожалуйста, даю тебе полные права на принятие любых решений."
+- "я пойду спать, заранее accept на любые изменения воркфлоу, скриптов, агентов и всего вообще. Доведи до конца без остановок"
+- His goals for CI, earlier in the session: "короткие тесты, зелёный мейн после билда, все тесты прогоняются как минимум на мейне".
+
+Decided by the main agent on the engineer's delegation (unattended):
+
+1. Unattended, no stops: every question is decided by the flow and logged in Clarifications and in the PR block "Decisions to check", "Engineer must look" first. Not delegated: the final review, merging, pushing to `main`, force-pushes. Reason: the engineer's messages above. Undo: n/a (process).
+2. One issue (#779, 31 closed issues merged into it) and one pull request, stacked on `ci-fast-pr-pipeline` (`change-start flaky-tests-fix 779 --base ci-fast-pr-pipeline`). The parent's code gate is final (head 2e1c2c90). Undo: split by group.
+3. `skip_specs: true`. The change mixes backend tests, Vitest and Playwright tests and may fix a product defect that is the root cause. The "one layer" rule, the tooling rule and the size limit are set aside by the owner's decision (see above). A product fix that an existing scenario requires adds no scenario; a fix that needs a changed THEN changes the scenario in the same PR and is listed under "Engineer must look". Undo: revert the product commits.
+4. A fix makes the test deterministic and finds the root cause. Not allowed: retries, a longer timeout alone without a named cause, a skip, fewer assertions. An unreproducible test gets its likely cause fixed and is listed as "not reproduced". Undo: n/a.
+5. Proof per the issue's "Proof" section (repeat counts locally, one `workflow_dispatch` run of `ci` on the branch with all three e2e jobs green, the PR's own run green).
+6. Known from PR #769: #729 and #730 (D24) are fixed there; #675 (R9-S10) and #778 appeared in its runs; Vitest R16-S5, matching R1-S6 and numeric R1-S8 failed in its dispatch run 50204044363; the `LiveEventClosingApiTest` split showed 6 failures locally with no found cause (`.agents/reports/ci-fast-pr-pipeline/clarify-2.md`, R14).
+7. Time: the engineer merges both PRs in the morning. Work is ordered by how often a test fails (most frequent first); anything left is listed in the PR block "Parked" and stays in #779 (the PR then says "Part of #779").
+
+Decided by the orchestrator in the unattended run (each the option easiest to undo):
+
+8. Research angles: (B) backend, (U) Vitest, (E1) Playwright test mechanics (#653, #664, #680, #705, #745, #759), (E2) focus, keyboard and product behaviour (#623, #647, #675, #691, #711, #746, #778). Routine.
+- E2-a: R1-S25 (#711) is listed as "not reproduced" with the pending-focus fix as its likely fix. Reason: no failure line exists and 372 local runs passed. Routine. Undo: add a trace run.
+- E2-b: the sibling `items.spec.ts` R8-S27 "saved" is fixed with the LeaveGuard change (same cause, same files). Routine. Undo: drop the test edit.
+- D-B1 (Engineer must look): API `Instant` fields are serialised with exactly 3 fraction digits, because the spec already says "ISO-8601 instant with milliseconds" and a 000 ms instant came out as `...:05Z`. The API output format changes for instants at .000. Undo: revert the serializer configuration.
+- D-B2 (Routine): #721 uses a package-private observation hook in `backend/src/main` (no behaviour change) to await an end state, not a reorder of `release()`/`removeEntry` (a behaviour change). Undo: remove the hook.
+- D-U1 (Routine): Vitest class B (focus after Add lost to a stale passive-effect flush) is fixed in the product: the focus step moves to `useLayoutEffect` in every item Editor with the pattern, not a test-only `act` flush. No visible change. Undo: revert the hook type.
+- D-U2 (Engineer must look if a test flow changes): class C (CPU cost: true-false R2-S3, test Editor R1-S4) lowers the test's cost without changing its THEN (a seeded list where the GIVEN allows); if the GIVEN does not allow it, an explicit per-test timeout with a comment naming the measured cost. Undo: revert the test.
+- D-U3 (Routine): spies and probes in test files move to `useLayoutEffect`; focus asserts use `waitForFocus` on the named element.
+- D-U4 (Routine): #624 stays its own issue; `CourseStudents.test.tsx:1031` gets the `waitForFocus` fix here; the PR says #624 is reduced, not closed.
+- D-E1 (Routine): `frontend/src` is touched beyond tests (`LessonPage.tsx`, `LeaveGuard.tsx`, item Editors), so the `frontend-spec-critic` runs. UI design: none, no screenshots.
+- Any changed existing test is listed under "Engineer must look" in the PR (no fewer assertions, no changed THEN is checked by a fresh `reviewer` before the code gate).
+
+## Out of Scope
+
+- #624 (the full Vitest suite under load) stays open.
+- A reorder of `release()` before `removeEntry` in `InProcessLiveEventHub`.
+- Spring context merging (#732), the `ItemPicker.tsx` Escape scope (works only inside the picker; fine as is).
