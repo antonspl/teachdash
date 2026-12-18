@@ -3983,6 +3983,9 @@ function openProfileMenu() {
   if (button.getAttribute('aria-expanded') !== 'true') fireEvent.click(button)
 }
 
+// Five exits, each a full page mount with two dialogs: 0.8 to 1 s alone, 1.5 to 2.5 s under 10
+// CPU burners (10 cores; once 5.06 s) and over 5 s under 30, so the 5 s default fails on a
+// loaded runner.
 test('[web-content-items/R17-S5] Links, the profile menu and "Log out" ask first when the draft is edited', async () => {
   const exits = [
     {
@@ -4144,7 +4147,7 @@ test('[web-content-items/R17-S5] Links, the profile menu and "Log out" ask first
   await waitFor(() =>
     expect(seen.location?.pathname).toBe('/teacher/courses/c1/lessons/l2'),
   )
-})
+}, 30_000)
 
 test('[web-content-items/R17-S6] Closing or reloading the tab asks only while the draft is edited', async () => {
   const unload = () => {
