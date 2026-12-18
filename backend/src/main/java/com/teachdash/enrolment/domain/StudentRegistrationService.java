@@ -27,18 +27,21 @@ public class StudentRegistrationService {
 	private final AccountService accounts;
 	private final PasswordLinkService links;
 	private final Clock clock;
+	private final TeacherMailLimiter mailLimiter;
 
 	StudentRegistrationService(
 			UserRepository users,
 			TeacherStudentRepository assignments,
 			AccountService accounts,
 			PasswordLinkService links,
-			Clock clock) {
+			Clock clock,
+			TeacherMailLimiter mailLimiter) {
 		this.users = users;
 		this.assignments = assignments;
 		this.accounts = accounts;
 		this.links = links;
 		this.clock = clock;
+		this.mailLimiter = mailLimiter;
 	}
 
 	@Transactional
@@ -81,6 +84,7 @@ public class StudentRegistrationService {
 					Role.STUDENT, name, email, timeZone, nativeLanguage, teacherId);
 			assignments.insert(teacherId, created.id(), clock.instant());
 			if (mailed) {
+				mailLimiter.take(teacherId);
 				links.queueLinkMail(email, nativeLanguage, TokenPurpose.SET_PASSWORD, created.setPasswordLink());
 				return new Registration(created.id(), email, null);
 			}
@@ -112,6 +116,7 @@ public class StudentRegistrationService {
 			throw new ApiException(HttpStatus.CONFLICT, code);
 		}
 		if (mailed) {
+			mailLimiter.take(teacherId);
 			links.issueMailedLink(studentId, teacherId, TokenPurpose.SET_PASSWORD);
 			return new Registration(studentId, student.getEmail(), null);
 		}
