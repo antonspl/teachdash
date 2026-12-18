@@ -84,9 +84,9 @@ class InProcessLiveEventHubStateTest {
 		SessionRepository<Session> httpSessions = mock(SessionRepository.class);
 		when(httpSessions.findById(any())).thenReturn(mock(Session.class));
 		LiveSessionRepository liveSessions = mock(LiveSessionRepository.class);
-		when(liveSessions.findById(sessionId)).thenReturn(
-				Optional.of(new SessionRow(sessionId, UUID.randomUUID(), lessonId, clock.instant(), null)));
-		when(liveSessions.findState(sessionId)).thenAnswer(call -> {
+		when(liveSessions.findById(any())).thenAnswer(call -> Optional
+				.of(new SessionRow(call.getArgument(0), UUID.randomUUID(), lessonId, clock.instant(), null)));
+		when(liveSessions.findState(any())).thenAnswer(call -> {
 			if (failNextRead.getAndSet(false)) {
 				throw new IllegalStateException("the read failed");
 			}
@@ -126,7 +126,11 @@ class InProcessLiveEventHubStateTest {
 	}
 
 	private MvcResult open() throws Exception {
-		return mvc.perform(get("/stream/" + sessionId + "/" + lessonId + "/" + teacherId))
+		return open(sessionId);
+	}
+
+	private MvcResult open(UUID session) throws Exception {
+		return mvc.perform(get("/stream/" + session + "/" + lessonId + "/" + teacherId))
 				.andExpect(request().asyncStarted())
 				.andReturn();
 	}
@@ -180,6 +184,8 @@ class InProcessLiveEventHubStateTest {
 	void theFirstStateComesBeforeAnyStateChanged() throws Exception {
 		// given a stored state that changes right after each stream is opened, over many streams
 		for (int round = 0; round < 20; round++) {
+			// an own session per round: a late task of the last round cannot publish into this round's stream
+			UUID roundSession = UUID.randomUUID();
 			UUID firstPart = UUID.randomUUID();
 			UUID firstItem = UUID.randomUUID();
 			UUID laterPart = UUID.randomUUID();
@@ -187,9 +193,9 @@ class InProcessLiveEventHubStateTest {
 			stored.set(new StateRow(firstPart, firstItem, Instant.now()));
 
 			// when the stream is opened and the change is published at once
-			MvcResult stream = open();
+			MvcResult stream = open(roundSession);
 			stored.set(new StateRow(laterPart, laterItem, Instant.now()));
-			hub.stateChanged(sessionId);
+			hub.stateChanged(roundSession);
 
 			// then the first event is state, and the last event carries the later stored state
 			assertTrue(await(() -> {
