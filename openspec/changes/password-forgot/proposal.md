@@ -24,6 +24,8 @@ Decided by the main agent on the engineer's delegation (unattended run):
 
 - **D9 Queue (spec critique F3).** The background executor has a bounded queue. A task it rejects is dropped (nothing stored, nothing mailed, outcome code logged) and the answer is the same 202. On shutdown queued tasks are lost and the user asks again.
 - **D10 Response mode (spec critique F5, Q1).** `{link}` in `response` mode stays as the issue and decision 1 say (dev and tests only, guarded by R17). Tightening the guard would modify R17, which open PR #783 modifies, so it is out of this change; follow-up issue #786. Engineer must look.
+- **D11 Test handles (pass 1).** The background executor is its own interface `PasswordResetExecutor` (bean `passwordResetExecutor`), not `java.util.concurrent.Executor`, so Spring Boot keeps its `applicationTaskExecutor`; tests replace it with `@TestBean`: a same-thread executor by default, a holdable one (latch, no sleeps) for R18-S11 and one that rejects every task for R18-S18. "Same answer" compares every response header except `Date`. R18-S13 uses `"c,d"@example.com`, which passes `@EmailAddress` and is undeliverable (as `AdminMailedLinksUndeliverableTest`). Undo: change the bean type and the test configs.
+- **D12 R19-S10 validation half (pass-1 review F2).** A malformed address is a different limiter key, so that half of the test cannot fail; the body has one field, so no invalid body can carry the account's address. Kept as specified; follow-up issue #787.
 
 Research (two angles, done): A, the backend issuance path, mail outbox, limiters, security config and logging; B, the interaction of the spec with R7, R8, R16, R17 and PR #783. Conclusions are in `design.md` "Context".
 
