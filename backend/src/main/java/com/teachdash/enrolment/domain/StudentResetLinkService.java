@@ -23,13 +23,17 @@ public class StudentResetLinkService {
 
 	private final PasswordLinkService links;
 
+	private final TeacherMailLimiter mailLimiter;
+
 	StudentResetLinkService(
 			UserRepository users,
 			TeacherStudentRepository assignments,
-			PasswordLinkService links) {
+			PasswordLinkService links,
+			TeacherMailLimiter mailLimiter) {
 		this.users = users;
 		this.assignments = assignments;
 		this.links = links;
+		this.mailLimiter = mailLimiter;
 	}
 
 	@Transactional
@@ -42,6 +46,7 @@ public class StudentResetLinkService {
 	@Transactional
 	public MailedAccount issueMailedResetLink(UUID studentId, UUID teacherId) {
 		requireOwnStudent(studentId, teacherId);
+		mailLimiter.take(teacherId);
 		User student = links.issueMailedLink(studentId, teacherId, TokenPurpose.RESET_PASSWORD);
 		return new MailedAccount(studentId, student.getEmail());
 	}
