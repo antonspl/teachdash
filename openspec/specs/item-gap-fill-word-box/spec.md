@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `gap-fill-word-box` ("fill in the bla
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a word-box item, and the student view hides which word goes where
-The type `gap-fill-word-box` SHALL have the payload `{segments, extraWords}` of `{type: "text", text}` and `{type: "gap", answer}`. `studentView` SHALL return `{"segments": [...], "wordBox": [...]}`: gaps as `{type: "gap"}`, `wordBox` the answers and extras, shuffled with seed `String.join("\u0000", sorted words).hashCode()`, never `answer` or `extraWords`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S11). No student endpoint yet (#125): unit scenarios only.
+The type `gap-fill-word-box` SHALL have the payload `{segments, extraWords}` of `{type: "text", text}` and `{type: "gap", answer}`. `studentView` SHALL return `{"segments": [...], "wordBox": [...]}`: gaps as `{type: "gap"}`, `wordBox` the answers and extras, shuffled with seed `String.join("\u0000", sorted words).hashCode()`, never `answer` or `extraWords`. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S11).
 
 #### Scenario: item-gap-fill-word-box/R1-S1 Add an English word-box item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -44,7 +44,7 @@ The type `gap-fill-word-box` SHALL have the payload `{segments, extraWords}` of 
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged
 
 #### Scenario: item-gap-fill-word-box/R1-S8 The student view keeps the text, shows gaps without an answer and lists answers and extra words as one box
-- **GIVEN** the `gap-fill-word-box` type and two payloads with the same segments `[text "I ", gap "go", text " to school and ", gap "ran", text " home, ", gap "go", text " again."]`, the first with `extraWords` `["went", "run"]` and the second with `extraWords` `["swam", "jump"]` (unit level: there is no student endpoint yet)
+- **GIVEN** the `gap-fill-word-box` type and two payloads with the same segments `[text "I ", gap "go", text " to school and ", gap "ran", text " home, ", gap "go", text " again."]`, the first with `extraWords` `["went", "run"]` and the second with `extraWords` `["swam", "jump"]` (unit level)
 - **WHEN** `studentView` is called with each payload
 - **THEN** each result has exactly the properties `segments` and `wordBox`; `segments` has seven entries in the same order: `{type: "text", text: "I "}`, `{type: "gap"}` (no other property), `{type: "text", text: " to school and "}`, `{type: "gap"}`, `{type: "text", text: " home, "}`, `{type: "gap"}` and `{type: "text", text: " again."}`; the `segments` of the two views are equal; `wordBox` is a list of strings that holds exactly "go" twice, "ran" and the two extra words of that payload (five entries); the two `wordBox` lists have the same size, and no property of either view marks a word as extra
 

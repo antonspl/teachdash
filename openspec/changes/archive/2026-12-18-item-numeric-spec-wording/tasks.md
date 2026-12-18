@@ -15,6 +15,6 @@ Spec text only; the existing tests cover the scenarios (design.md, decision 4). 
 ## 3. Workflow
 
 - [x] 3.1 `code-gate-reviewer` reviews the PR.
-- [ ] 3.2 Code gate request.
-- [ ] 3.3 Archive in the same PR: sync the deltas into `openspec/specs/`.
-- [ ] 3.4 `pr-ready` (the PR template Tests box stays unticked, as in #628).
+- [x] 3.2 Code gate request.
+- [x] 3.3 Archive in the same PR: sync the deltas into `openspec/specs/`.
+- [x] 3.4 `pr-ready` (the PR template Tests box stays unticked, as in #628).
