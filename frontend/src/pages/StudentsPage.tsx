@@ -211,7 +211,7 @@ export function StudentsPage() {
     setRefocusId(undefined)
     try {
       const link = await issueResetLink(student.id)
-      if (mounted.current) {
+      if (mounted.current && link !== undefined) {
         // A new link starts with a fresh copy status and no remembered focus.
         setLinkCopy('idle')
         linkFocus.current = null
@@ -241,7 +241,12 @@ export function StudentsPage() {
     setLinkCopy('idle')
     linkFocus.current = null
     // No issuing action: Close returns focus to "Add student".
-    setShownLink(added)
+    // A mailed link (no link in the answer) leaves nothing to show.
+    setShownLink(
+      added.link === undefined
+        ? undefined
+        : { id: added.id, name: added.name, link: added.link },
+    )
     setPinnedId(added.id)
     setAdding(undefined)
     void load()

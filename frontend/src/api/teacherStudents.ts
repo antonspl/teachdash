@@ -50,10 +50,31 @@ export async function listStudents(signal?: AbortSignal): Promise<Student[]> {
   return fetchAllPages('teacher/students', toStudent, signal)
 }
 
-// Returns the student's id and the set-password link.
+function optionalString(body: unknown, key: string): string | undefined {
+  const value =
+    typeof body === 'object' && body !== null
+      ? (body as Record<string, unknown>)[key]
+      : undefined
+  return typeof value === 'string' ? value : undefined
+}
+
+// The link is in the body in `response` mail mode; in `smtp` mode the backend
+// mails it and answers `mailedTo` instead. Neither is a real error.
+function readLink(body: unknown, linkKey: string): string | undefined {
+  const link = optionalString(body, linkKey)
+  if (link !== undefined) {
+    return link
+  }
+  if (optionalString(body, 'mailedTo') === undefined) {
+    throw new Error(`Response has no ${linkKey}`)
+  }
+  return undefined
+}
+
+// Returns the student's id and the set-password link, if the backend sent one.
 export async function addStudent(
   student: NewStudent,
-): Promise<{ id: string; link: string }> {
+): Promise<{ id: string; link?: string }> {
   const response = await apiRequest('teacher/students', {
     method: 'POST',
     body: student,
@@ -61,14 +82,15 @@ export async function addStudent(
   const body = await readJson(response)
   return {
     id: requireString(body, 'id'),
-    link: requireString(body, 'setPasswordLink'),
+    link: readLink(body, 'setPasswordLink'),
   }
 }
 
-export async function issueResetLink(id: string): Promise<string> {
+// The link, or undefined when the backend mailed it.
+export async function issueResetLink(id: string): Promise<string | undefined> {
   const response = await apiRequest(
     `teacher/students/${encodeURIComponent(id)}/reset-link`,
     { method: 'POST' },
   )
-  return requireString(await readJson(response), 'link')
+  return readLink(await readJson(response), 'link')
 }
