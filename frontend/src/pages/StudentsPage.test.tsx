@@ -1313,6 +1313,8 @@ test('smtp mode: adding a student shows no link and no error, and reloads the li
   await rowOf('Zoe Young')
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.queryByDisplayValue(/https?:\/\//)).toBeNull()
+  expect(screen.queryByRole('button', { name: en.issuedLink.copy })).toBeNull()
+  expect(screen.queryByRole('button', { name: en.issuedLink.close })).toBeNull()
   expect(calls(LIST).length).toBeGreaterThan(1)
 })
 
@@ -1333,5 +1335,7 @@ test('smtp mode: a reset link request shows no link and no error', async () => {
   await waitFor(() => expect(calls(LIST).length).toBeGreaterThan(1))
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.queryByDisplayValue(/https?:\/\//)).toBeNull()
+  expect(screen.queryByRole('button', { name: en.issuedLink.copy })).toBeNull()
+  expect(screen.queryByRole('button', { name: en.issuedLink.close })).toBeNull()
   await waitFor(() => expect(resetButton(anna).disabled).toBe(false))
 })
