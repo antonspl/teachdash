@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md (Clarifications E1, D1-D20). #417 provides `PasswordLinkService.issueMailedLink(userId, issuerId, purpose)`, `queueLinkMail(email, nativeLanguage, purpose, link)`, `requireDeliverable(email)`, `MailDeliveryProperties` and the DTO `MailedTo`; #416 provides `MailService.enqueue` (`@Transactional(MANDATORY)`), `MailLocale` and the per-recipient throttle (a 429 `ApiException`, a `RuntimeException`). This change calls them and adds no mail or jobs behaviour. Constitution sections read: 2, 3, 5, 7, 8, 9, 10. Section 8: the student endpoints stay teacher-only and scoped to the caller's students. Section 9: templates exist in `en` and `ru`; the language comes from the student's native language (R13). Section 10: no external service is added.
+See proposal.md (Clarifications E1, D1-D21). #417 provides `PasswordLinkService.issueMailedLink(userId, issuerId, purpose)`, `queueLinkMail(email, nativeLanguage, purpose, link)`, `requireDeliverable(email)`, `MailDeliveryProperties` and the DTO `MailedTo`; #416 provides `MailService.enqueue` (`@Transactional(MANDATORY)`), `MailLocale` and the per-recipient throttle (a 429 `ApiException`, a `RuntimeException`). This change calls them and adds no mail or jobs behaviour. Constitution sections read: 2, 3, 5, 7, 8, 9, 10. Section 8: the student endpoints stay teacher-only and scoped to the caller's students. Section 9: templates exist in `en` and `ru`; the language comes from the student's native language (R13). Section 10: no external service is added.
 
 ## Goals / Non-Goals
 
@@ -36,7 +36,7 @@ See proposal.md (Clarifications E1, D1-D20). #417 provides `PasswordLinkService.
 
 ## Risks / Trade-offs
 
-- Production defaults to `smtp` before #526. Before the client fix of D11 the client required `setPasswordLink` and `link`, so in `smtp` mode the UI showed a failure although the student was added and the mail sent; a retry gave 409 `ALREADY_ENROLLED`, and repeated reset clicks used the per-address throttle. Now the client accepts `{mailedTo}`: the teacher sees no error, no link and no notice that a mail was sent until #526 lands. Production has no teachers before M2, and compose dev uses `response`, so e2e is safe.
+- Production defaults to `smtp` before #526. Before the client fix of D11 the client required `setPasswordLink` and `link`, so in `smtp` mode the UI showed a failure although the student was added and the mail sent; a retry gave 409 `ALREADY_ENROLLED`, and repeated reset clicks used the per-address throttle (now also the teacher budget, D10). Now the client accepts `{mailedTo}`: the teacher sees no error, no link and no notice that a mail was sent until #526 lands. A teacher may therefore click again: each click mails again and spends the teacher budget (D10) and the address's 5 slots, and the sixth click on an address shows the page's generic error for the 429. Production has no teachers before M2, and compose dev uses `response`, so e2e is safe.
 - A teacher's resets can still use an address's 5 mail slots (mail R3, shared with admin mails) and make an admin's mail to that student answer 429 for up to an hour; the per-teacher budget (D10) limits only the total per teacher. Option 3 of proposal D19 (a teacher sub-limit) is a follow-up.
 - The budget of 30 per hour may stop a teacher who enrols a large class at once; the property raises it.
 - A teacher cannot see a failed delivery; the call answers 201 or 202 with `mailedTo`. Recovery is a new reset link (R12, throttle 5 per hour per address); a wrong address waits for #523.
