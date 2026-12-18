@@ -13,8 +13,8 @@
 
 ## 3. Implementation (backend)
 
-- [ ] 3.1 Add the properties `teachdash.rate-limit.password-reset-ip.max` and `.window`, `teachdash.rate-limit.password-reset-email.max` and `.window` to `application.properties`, and the lifted `.max` values to `application-test.properties` (design D3)
-- [ ] 3.2 Add the `RateLimitFilter` entry for the exact path `/api/password-resets` (switch the limiter map to `Map.ofEntries`, it has 11 pairs now) and `PasswordResetEmailLimiter` like `LoginEmailLimiter` (design D3); verify R19-S1 to R19-S11 pass
+- [x] 3.1 Add the properties `teachdash.rate-limit.password-reset-ip.max` and `.window`, `teachdash.rate-limit.password-reset-email.max` and `.window` to `application.properties`, and the lifted `.max` values to `application-test.properties` (design D3)
+- [x] 3.2 Add the `RateLimitFilter` entry for the exact path `/api/password-resets` (switch the limiter map to `Map.ofEntries`, it has 11 pairs now) and `PasswordResetEmailLimiter` like `LoginEmailLimiter` (design D3); verify R19-S1 to R19-S11 pass
 - [ ] 3.3 Add the service method that finds the active account by normalised address, issues the link with the account as issuer and mails it in the account's `MailLocale`; the swallow of the throttle 429 and `EMAIL_NOT_DELIVERABLE` runs outside the transaction through `TransactionTemplate` (design D2); the lookup uses the same normalisation as the address limiter key (design D3); verify R18-S2 to R18-S9, R18-S12 and R18-S13 pass
 - [ ] 3.4 Implement the controller (remove the stub marker): validation, the address limiter, then the executor in `smtp` mode or the inline call returning `{link}` in `response` mode, and the executor bean with a bounded queue, a rejected submit dropped with the same 202 (design D1); `PasswordResetRequest` strips the address in its compact constructor and `toString` hides it (design D3); verify R18-S1, R18-S10, R18-S11, R18-S14 to R18-S18 pass
 - [ ] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged

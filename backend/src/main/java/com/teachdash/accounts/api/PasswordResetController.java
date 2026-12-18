@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.accounts.api.dto.PasswordResetRequest;
+import com.teachdash.accounts.domain.PasswordResetEmailLimiter;
 
 import jakarta.validation.Valid;
 
@@ -14,9 +15,16 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/password-resets")
 class PasswordResetController {
 
-	// STUB: returns 501 until pass 2 implements R18
+	private final PasswordResetEmailLimiter emailLimiter;
+
+	PasswordResetController(PasswordResetEmailLimiter emailLimiter) {
+		this.emailLimiter = emailLimiter;
+	}
+
+	// STUB: answers 202 without account work until slice 2 implements R18
 	@PostMapping
 	ResponseEntity<Void> requestReset(@Valid @RequestBody PasswordResetRequest request) {
-		return ResponseEntity.status(501).build();
+		emailLimiter.acquire(request.email());
+		return ResponseEntity.accepted().build();
 	}
 }
