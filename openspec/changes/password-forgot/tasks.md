@@ -2,10 +2,10 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add a stub returning 501, marked `STUB`, for `POST /api/password-resets` on a new controller with the request record `PasswordResetRequest` (design D3) and the path in the permitAll POST matcher, so the tests fail at their THEN step and not on a 401 or 404
-- [ ] 1.2 Write tests for accounts R18-S1 to R18-S18, with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; create accounts, links and sessions directly in GIVEN (the `ApiTest` helpers). R18-S11 replaces the executor bean with a holdable one and R18-S18 with one that rejects every task (design D1); R18-S16 reads the application log (as the other no-token-in-log tests do)
-- [ ] 1.3 Write tests for accounts R19-S1 to R19-S11 with `@TestPropertySource` limits and a different client IP per request as the R14 and R32 tests do (the shared `teachdash.rate-limit.max-keys` set to 1 or 2 where a scenario says so); advance the clock for the window scenarios as the R14-S4 and R15-S4 tests do
-- [ ] 1.4 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step (not in setup), every other test passes, and the coverage script passes. Report any new test that passes anyway
+- [x] 1.1 Add a stub returning 501, marked `STUB`, for `POST /api/password-resets` on a new controller with the request record `PasswordResetRequest` (design D3) and the path in the permitAll POST matcher, so the tests fail at their THEN step and not on a 401 or 404
+- [x] 1.2 Write tests for accounts R18-S1 to R18-S18, with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; create accounts, links and sessions directly in GIVEN (the `ApiTest` helpers). R18-S11 replaces the executor bean with a holdable one and R18-S18 with one that rejects every task (design D1); R18-S16 reads the application log (as the other no-token-in-log tests do)
+- [x] 1.3 Write tests for accounts R19-S1 to R19-S11 with `@TestPropertySource` limits and a different client IP per request as the R14 and R32 tests do (the shared `teachdash.rate-limit.max-keys` set to 1 or 2 where a scenario says so); advance the clock for the window scenarios as the R14-S4 and R15-S4 tests do
+- [x] 1.4 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new test fails at its THEN step (not in setup), every other test passes, and the coverage script passes. Report any new test that passes anyway
 
 ## 2. Test review
 
