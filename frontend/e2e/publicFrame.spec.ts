@@ -390,7 +390,14 @@ test('[web-client/R43-S6] The banners under the title keep their gap above the f
           return route.fulfill(problem(401, 'UNAUTHENTICATED'))
         })
         await page.context().clearCookies()
+        // the page is already on /login, so the address proves nothing: wait for the 401
+        const answered = page.waitForResponse(
+          (response) =>
+            response.url().includes('/api/admin/teachers') &&
+            response.status() === 401,
+        )
         await signInAsAdmin(page, text)
+        await answered
         await expect(page).toHaveURL(/\/login$/)
         await expect(page.getByText(text.login.sessionEnded)).toBeVisible()
         await expectGaps(page, text.login.email, both ? 2 : 1)

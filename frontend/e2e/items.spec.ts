@@ -3211,6 +3211,7 @@ test('[web-content-items/R2-S24] A panel reopened after a failure is clean: no b
   await addOf(page).click()
   await pickerEntry(page).click()
   await expect(pickerPanel(page).getByRole('alert')).toBeVisible()
+  await expect(pickerEntry(page)).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(pickerList(page)).toHaveCount(0)
   await expect(addOf(page)).toBeFocused()

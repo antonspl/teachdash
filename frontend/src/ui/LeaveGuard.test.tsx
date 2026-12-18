@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { StrictMode, type MouseEvent } from 'react'
+import { StrictMode, useLayoutEffect, type MouseEvent } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import {
   LeaveGuardProvider,
@@ -168,4 +168,33 @@ test('[web-content-items/R8-S27] beforeunload is cancelled only while the page h
   expect(unload()).toBe(false)
   // the page's own dialog is never asked for it
   expect(ask).not.toHaveBeenCalled()
+})
+
+test('[web-content-items/R8-S27] the beforeunload listener is gone in the commit that saves, before any layout effect after it', () => {
+  // a passive effect would remove it only after the commit, and a reload in that gap showed
+  // the prompt for a page that had just been saved
+  const seen: boolean[] = []
+  function Probe() {
+    useLayoutEffect(() => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      seen.push(event.defaultPrevented)
+    })
+    return null
+  }
+  const ask = vi.fn<LeaveAsk>()
+  function Both({ unsaved }: { unsaved: boolean }) {
+    return (
+      <>
+        <Page unsaved={unsaved} ask={ask} />
+        <Probe />
+      </>
+    )
+  }
+  const view = render(<Both unsaved={true} />)
+  expect(seen).toEqual([true])
+  view.rerender(<Both unsaved={false} />)
+  expect(seen).toEqual([true, false])
+  view.rerender(<Both unsaved={true} />)
+  expect(seen).toEqual([true, false, true])
 })
