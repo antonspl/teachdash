@@ -264,8 +264,11 @@ class InProcessLiveEventHub implements LiveEventHub, SmartLifecycle {
 			try {
 				Instant cutoff = clock.instant().minus(properties.maxDuration());
 				liveSessions.findActiveSessionIdForParticipant(studentId, lessonId, cutoff)
-						.ifPresent(sessionId -> publish(sessionId, Audience.TEACHERS, "answer-saved",
-								new LiveAnswerSaved(studentId, itemId)));
+						.ifPresent(sessionId -> {
+							publish(sessionId, Audience.TEACHERS, "answer-saved",
+									new LiveAnswerSaved(studentId, itemId));
+							publishToUser(sessionId, studentId, "answer-updated", new LiveAnswerUpdated(itemId));
+						});
 			}
 			catch (Exception e) {
 				log.warn("Live answer event failed for lesson {}: {}", lessonId, e.getClass().getSimpleName());

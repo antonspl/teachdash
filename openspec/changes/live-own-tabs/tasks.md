@@ -12,8 +12,8 @@
 
 ## 3. Backend
 
-- [ ] 3.1 In `InProcessLiveEventHub.answerSaved`, after the teacher's `answer-saved` and before `dropDraft`, call `publishToUser(sessionId, studentId, "answer-updated", new LiveAnswerUpdated(itemId))`; a failing publish must not skip `dropDraft`. Done when R15-S1 to R15-S6 and the updated R5-S1 and R11-S1 pass.
-- [ ] 3.2 Full backend test suite is green; `./gradlew spotlessApply` has been run; no name, answer or verdict is in any event or log call of the new code.
+- [x] 3.1 In `InProcessLiveEventHub.answerSaved`, after the teacher's `answer-saved` and before `dropDraft`, call `publishToUser(sessionId, studentId, "answer-updated", new LiveAnswerUpdated(itemId))`; a failing publish must not skip `dropDraft`. Done when R15-S1 to R15-S6 and the updated R5-S1 and R11-S1 pass.
+- [x] 3.2 Full backend test suite is green; `./gradlew spotlessApply` has been run; no name, answer or verdict is in any event or log call of the new code.
 
 ## Workflow follow-up
 
