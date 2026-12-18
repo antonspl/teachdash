@@ -19,6 +19,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.DisplayName;
@@ -138,6 +139,7 @@ class InProcessLiveEventHubReconnectStateTest {
 		CountDownLatch publisherInside = new CountDownLatch(1);
 		CountDownLatch publisherGo = new CountDownLatch(1);
 		CountDownLatch publisherRead = new CountDownLatch(1);
+		AtomicReference<Thread> publisherThread = new AtomicReference<>();
 		AtomicBoolean holdParticipants = new AtomicBoolean();
 		CountDownLatch newStreamHeld = new CountDownLatch(1);
 		CountDownLatch newStreamGo = new CountDownLatch(1);
@@ -159,6 +161,7 @@ class InProcessLiveEventHubReconnectStateTest {
 		when(repository.findState(sessionId)).thenAnswer(call -> {
 			int read = reads.incrementAndGet();
 			if (read == 2) {
+				publisherThread.set(Thread.currentThread());
 				publisherInside.countDown();
 				assertTrue(publisherGo.await(BOUND.toMillis(), TimeUnit.MILLISECONDS), "the publisher was not let go");
 				publisherRead.countDown();
@@ -184,7 +187,6 @@ class InProcessLiveEventHubReconnectStateTest {
 			// and the first stream closed, so its last-sent state is dropped
 			first.getRequest().getAsyncContext().complete();
 			assertTrue(await(() -> hub.openStreams(teacherId) == 0), "the first stream did not close");
-			Thread.sleep(200);
 
 			// when a new stream opens, reads the stored state A and is held before it sends it, and the publisher
 			// then continues and finishes
@@ -193,8 +195,10 @@ class InProcessLiveEventHubReconnectStateTest {
 			assertTrue(newStreamHeld.await(BOUND.toMillis(), TimeUnit.MILLISECONDS), "the new stream was not held");
 			publisherGo.countDown();
 			assertTrue(publisherRead.await(BOUND.toMillis(), TimeUnit.MILLISECONDS), "the publisher did not read");
-			// nothing shows when the publisher has finished its publish; give it time before the new stream goes on
-			Thread.sleep(300);
+			// the publisher has finished its publish when it waits for the monitor of the new last-sent state, which
+			// the held new stream owns
+			assertTrue(await(() -> publisherThread.get().getState() == Thread.State.BLOCKED),
+					"the publisher did not reach the new last-sent state");
 			newStreamGo.countDown();
 
 			// then the new stream gets state, then state-changed with B, and its last event is B and never A
