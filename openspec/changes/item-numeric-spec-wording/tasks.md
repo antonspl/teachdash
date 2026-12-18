@@ -8,9 +8,9 @@ Spec text only; the existing tests cover the scenarios (design.md, decision 4). 
 
 ## 2. Code: none, spec text only
 
-- [ ] 2.1 `openspec validate item-numeric-spec-wording --strict` passes.
-- [ ] 2.2 `scripts/check-scenario-coverage.sh` passes (every kept scenario ID still has its test).
-- [ ] 2.3 `git diff --stat origin/main...HEAD` shows nothing outside `openspec/` (and `.agents/reports/`); a touch of `backend/` would make `gate-check archived` require a tests approval.
+- [x] 2.1 `openspec validate item-numeric-spec-wording --strict` passes.
+- [x] 2.2 `scripts/check-scenario-coverage.sh` passes (every kept scenario ID still has its test).
+- [x] 2.3 `git diff --stat origin/main...HEAD` shows nothing outside `openspec/` (and `.agents/reports/`); a touch of `backend/` would make `gate-check archived` require a tests approval.
 
 ## 3. Workflow
 
