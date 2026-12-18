@@ -1,5 +1,6 @@
 package com.teachdash.answers.api;
 
+import static com.teachdash.support.EchoCheck.assertLogAbsent;
 import static com.teachdash.answers.support.AnswerJson.jsonArray;
 import static com.teachdash.answers.support.AnswerJson.quote;
 import static com.teachdash.answers.support.AnswerJson.jsonStrings;
@@ -8,7 +9,6 @@ import static com.teachdash.items.support.NumericPayloads.validQuestion;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -143,7 +143,7 @@ class NumericAnswerTest extends ChoiceAnswersApiTest {
 			}
 			// and no captured log output contains a sent value
 			for (String value : List.of("Infinity", "1,000.5", "1.2.3", "1 000", "abc", "NaN", "1e3")) {
-				assertFalse(capture.text().contains(value), "The log holds " + value);
+				assertLogAbsent(capture.text(), value);
 			}
 			// and the last three are 200 with the result correct, and answers has only the row of the last submit
 			assertResults(responses.subList(16, 19), open.item(), "correct", "correct", "correct");

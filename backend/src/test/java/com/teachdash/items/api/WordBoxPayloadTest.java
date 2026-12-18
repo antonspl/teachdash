@@ -12,7 +12,7 @@ import static com.teachdash.items.support.WordBoxPayloads.rawSegments;
 import static com.teachdash.items.support.WordBoxPayloads.rawSegmentsWith;
 import static com.teachdash.items.support.WordBoxPayloads.segments;
 import static com.teachdash.items.support.WordBoxPayloads.text;
-import static org.hamcrest.Matchers.containsString;
+import static com.teachdash.support.EchoCheck.assertNoEcho;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
@@ -58,13 +58,6 @@ class WordBoxPayloadTest extends ItemApiTest {
 				.body("payload", equalTo(sent))
 				.body("position", equalTo(position));
 		assertStoredPayload(UUID.fromString(response.path("id")), json(sent));
-	}
-
-	private static void assertNoEcho(Response response, String... fragments) {
-		response.then().body(not(containsString("rejectedValue")));
-		for (String fragment : fragments) {
-			response.then().body(not(containsString(fragment)));
-		}
 	}
 
 	@Test

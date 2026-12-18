@@ -1,5 +1,6 @@
 package com.teachdash.items.api;
 
+import static com.teachdash.support.EchoCheck.assertAbsent;
 import static com.teachdash.items.support.VideoPayloads.EMOJI;
 import static com.teachdash.items.support.VideoPayloads.VALID_URL;
 import static com.teachdash.items.support.VideoPayloads.json;
@@ -131,7 +132,7 @@ class VideoPayloadTest extends ItemApiTest {
 		}
 		// and no body contains the sent text
 		for (Response response : responses) {
-			response.then().body(not(containsString("aaaaaaaaaa"))).body(not(containsString(EMOJI.repeat(5))));
+			assertAbsent(response, "aaaaaaaaaa", EMOJI.repeat(5));
 		}
 		// and the part has no item
 		assertEquals(0, countItems(setup.part()));

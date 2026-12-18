@@ -1,5 +1,6 @@
 package com.teachdash.items.api;
 
+import static com.teachdash.support.EchoCheck.assertAbsent;
 import static com.teachdash.items.support.LabelPicturesPayloads.ALT_300;
 import static com.teachdash.items.support.LabelPicturesPayloads.EMOJI;
 import static com.teachdash.items.support.LabelPicturesPayloads.EMOJI_2;
@@ -11,6 +12,7 @@ import static com.teachdash.items.support.LabelPicturesPayloads.payload;
 import static com.teachdash.items.support.LabelPicturesPayloads.picture;
 import static com.teachdash.items.support.LabelPicturesPayloads.pictures;
 import static com.teachdash.items.support.LabelPicturesPayloads.uploadImages;
+import static com.teachdash.support.EchoCheck.assertNoEcho;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
@@ -42,13 +44,6 @@ class LabelPicturesPayloadTest extends ItemApiTest {
 	private void assertCreated(Response response, Object sent) {
 		response.then().statusCode(201).body("payload", equalTo(sent));
 		assertStoredPayload(UUID.fromString(response.path("id")), json(sent));
-	}
-
-	private static void assertNoEcho(Response response, String... fragments) {
-		response.then().body(not(containsString("rejectedValue")));
-		for (String fragment : fragments) {
-			response.then().body(not(containsString(fragment)));
-		}
 	}
 
 	/** A raw picture JSON text. */
@@ -128,7 +123,7 @@ class LabelPicturesPayloadTest extends ItemApiTest {
 		}
 		// and no body contains the sent value; "" and "  " are skipped: they are substrings of any body
 		for (int i = 2; i < bad.length; i++) {
-			invalid.get(i).then().body(not(containsString(bad[i])));
+			assertAbsent(invalid.get(i), bad[i]);
 		}
 		// and the part has no item and no link
 		assertEquals(0, countItems(setup.part()));

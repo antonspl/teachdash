@@ -1,5 +1,6 @@
 package com.teachdash.items.api;
 
+import static com.teachdash.support.EchoCheck.assertAbsent;
 import static com.teachdash.items.support.ImagePayloads.EMOJI;
 import static com.teachdash.items.support.ImagePayloads.json;
 import static com.teachdash.items.support.ImagePayloads.payload;
@@ -116,7 +117,7 @@ class ImagePayloadTest extends ItemApiTest {
 		for (int i = 0; i < bad.length; i++) {
 			assertSingleError(invalid.get(i), "payload.mediaId", "INVALID_FORMAT");
 			// and no body contains the sent value
-			invalid.get(i).then().body(not(containsString(bad[i].strip())));
+			assertAbsent(invalid.get(i), bad[i].strip());
 		}
 		// and the part has no item and no link
 		assertEquals(0, countItems(setup.part()));

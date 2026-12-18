@@ -1,5 +1,6 @@
 package com.teachdash.answers.api;
 
+import static com.teachdash.support.EchoCheck.assertAbsent;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
@@ -54,9 +55,7 @@ class SubmitAnswerTest extends AnswersApiTest {
 		JsonNode first = bodyOf(responses.get(0));
 		for (Response response : responses) {
 			assertEquals(first, bodyOf(response));
-			for (String text : absent) {
-				response.then().body(not(containsString(text)));
-			}
+			assertAbsent(response, absent);
 		}
 	}
 

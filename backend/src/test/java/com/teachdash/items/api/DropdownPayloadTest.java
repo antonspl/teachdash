@@ -8,7 +8,7 @@ import static com.teachdash.items.support.DropdownPayloads.json;
 import static com.teachdash.items.support.DropdownPayloads.payload;
 import static com.teachdash.items.support.DropdownPayloads.rawSegments;
 import static com.teachdash.items.support.DropdownPayloads.text;
-import static org.hamcrest.Matchers.containsString;
+import static com.teachdash.support.EchoCheck.assertNoEcho;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,13 +57,6 @@ class DropdownPayloadTest extends ItemApiTest {
 				.body("payload", equalTo(sent))
 				.body("position", equalTo(position));
 		assertStoredPayload(UUID.fromString(response.path("id")), json(sent));
-	}
-
-	private static void assertNoEcho(Response response, String... fragments) {
-		response.then().body(not(containsString("rejectedValue")));
-		for (String fragment : fragments) {
-			response.then().body(not(containsString(fragment)));
-		}
 	}
 
 	@Test
