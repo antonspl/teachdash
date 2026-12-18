@@ -20,7 +20,7 @@ Source: `.agents/reports/flaky-tests-fix/review-769.md` (verbatim). Each finding
 
 ## 2. Backend G2: instant format (backend, product)
 
-- [ ] 2.1 Serialise API `Instant` fields with exactly 3 fraction digits by truncation (config of the `tools.jackson` mapper under `backend/src/main`; check whether the SSE publishers use the same mapper and set the same format if not; list the other instant fields from `grep -rn "Instant" backend/src/main/java --include=*Response.java`); a test pins an instant at .000, one with milliseconds and one with sub-millisecond digits (`.123987Z` expects `.123`) through a real endpoint; `AnswerCommentReadApiTest` and `AnswerCheckedAtReadApiTest` (`checkedAt`, :210) are fixed by it. Proof: the new .000 test fails before the fix and passes after; both classes and the new test 20 times; the full backend suite once to catch other format dependents. Engineer must look (D-B1).
+- [x] 2.1 Serialise API `Instant` fields with exactly 3 fraction digits by truncation (config of the `tools.jackson` mapper under `backend/src/main`; check whether the SSE publishers use the same mapper and set the same format if not; list the other instant fields from `grep -rn "Instant" backend/src/main/java --include=*Response.java`); a test pins an instant at .000, one with milliseconds and one with sub-millisecond digits (`.123987Z` expects `.123`) through a real endpoint; `AnswerCommentReadApiTest` and `AnswerCheckedAtReadApiTest` (`checkedAt`, :210) are fixed by it. Proof: the new .000 test fails before the fix and passes after; both classes and the new test 20 times; the full backend suite once to catch other format dependents. Engineer must look (D-B1).
 
 ## 3. Vitest A: passive effect read too early (frontend)
 
