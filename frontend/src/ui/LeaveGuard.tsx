@@ -1,7 +1,6 @@
 import {
   createContext,
   use,
-  useEffect,
   useLayoutEffect,
   useRef,
   type MouseEvent,
@@ -106,7 +105,9 @@ export function useLeaveGuardRegistration(unsaved: boolean, ask: LeaveAsk) {
       }
     }
   }, [registrationRef])
-  useEffect(() => {
+  // A layout effect: the listener leaves in the commit that saves, so a reload right after
+  // the save shows no prompt (a passive cleanup ran later).
+  useLayoutEffect(() => {
     if (!unsaved) return
     function onBeforeUnload(event: BeforeUnloadEvent) {
       // MDN: `preventDefault()`, plus `returnValue` for older browsers.

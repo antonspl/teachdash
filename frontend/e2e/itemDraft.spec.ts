@@ -284,6 +284,9 @@ test('[web-content-items/R17-S6] Closing or reloading the tab asks when the draf
   await pickDraft(page)
   await editor(page).getByRole('button', { name: en.items.editor.save }).click()
   await expect(page).toHaveURL(/\?item=n4$/)
+  await expect(
+    editor(page).getByText(en.items.editor.note.saved, { exact: true }),
+  ).toBeVisible()
   await page.reload()
   expect(dialogs).toEqual([])
 })

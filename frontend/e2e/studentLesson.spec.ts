@@ -1,4 +1,10 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import ru from '../src/i18n/ru.json' with { type: 'json' }
 import { tabKey } from './accounts'
@@ -738,10 +744,20 @@ test('[web-student-content/R4-S7] After a 200 the answers are read again, focus 
   expect(seen.at(-1)).toBe(en.studentLesson.result.wrong)
 
   // sent by Enter in "Gap 2": focus returns to it, not to Send
+  // (the PUT is held until the busy state is seen, so a fast answer cannot end it between polls)
+  let releaseEnter: () => void = () => undefined
+  const enterGate = new Promise<void>((resolve) => (releaseEnter = resolve))
+  const holdEnter = async (route: Route) => {
+    await enterGate
+    await route.fallback()
+  }
+  await page.route(ANSWER_PUT, holdEnter)
   await gap(page, 2).focus()
   await page.keyboard.press('Enter')
   await expect(gap(page, 2)).toBeDisabled()
+  releaseEnter()
   await expect(gap(page, 2)).toBeEnabled()
+  await page.unroute(ANSWER_PUT, holdEnter)
   await expect(gap(page, 2)).toBeFocused()
 
   // focus moved by the student during the request is not taken back
