@@ -1,5 +1,7 @@
 package com.teachdash.accounts.api;
 
+import java.time.Duration;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
@@ -24,6 +26,7 @@ class PasswordResetEmailStoreFullTest extends SameThreadResetTest {
 		String third = address("cora.r19s11");
 		requestReset(fromIp("203.0.113.201"), first);
 		requestReset(fromIp("203.0.113.202"), first);
+		testClock().advance(Duration.ofMinutes(1));
 
 		// when a client requests a password reset once for a second address, once for a third address, and then again for the first address
 		var forSecond = requestReset(fromIp("203.0.113.203"), second);
