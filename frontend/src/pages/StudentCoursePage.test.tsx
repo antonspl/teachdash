@@ -16,6 +16,7 @@ import { setUiLanguage } from '../i18n'
 import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
 import { setWide } from '../test-viewport'
+import { waitForFocus } from '../test-focus'
 
 // jsdom has no layout: the menu's placement would find its opener off screen.
 vi.mock('../ui/overlayPosition', async (importActual) => ({
@@ -528,7 +529,7 @@ test('[web-student-content/R2-S9] The lessons fail to load and Try again works',
   backend(none)
   fireEvent.click(tryAgain())
   await screen.findByText(en.studentLessons.empty)
-  expect(document.activeElement).toBe(
+  await waitForFocus(() =>
     screen.getByRole('heading', { name: 'Basic English' }),
   )
   cleanup()

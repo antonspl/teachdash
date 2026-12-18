@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { StrictMode, useEffect } from 'react'
+import { StrictMode, useLayoutEffect } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import { ApiError } from '../api/client'
@@ -69,7 +69,7 @@ function Probe({
   onGone: () => void
 }) {
   const { impact, hold, release } = useDeleteImpact(read, onGone)
-  useEffect(() => {
+  useLayoutEffect(() => {
     controls = { hold, release }
   }, [hold, release])
   return <DeleteImpactLine impact={impact} pluralKey="lessons.delete.impact" />

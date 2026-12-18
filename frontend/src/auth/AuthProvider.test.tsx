@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -34,7 +34,7 @@ const auth = new Proxy({} as AuthContextValue, {
 })
 function Probe() {
   const value = useAuth()
-  useEffect(() => {
+  useLayoutEffect(() => {
     probe.current = value
   })
   return null

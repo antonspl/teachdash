@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { StrictMode, useEffect, useRef } from 'react'
+import { StrictMode, useLayoutEffect, useRef } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 import '../i18n'
 import en from '../i18n/en.json'
@@ -35,7 +35,7 @@ function Form({ onApi, disabled, showEmail = true, messages }: Props) {
     ],
     messages,
   )
-  useEffect(() => {
+  useLayoutEffect(() => {
     onApi(hook)
   })
   return (

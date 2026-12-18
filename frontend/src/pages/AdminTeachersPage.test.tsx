@@ -15,7 +15,7 @@ import {
   useNavigationType,
   type NavigateFunction,
 } from 'react-router'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import i18n from '../i18n'
 import { App } from '../App'
@@ -1554,7 +1554,7 @@ test('Focus is not stolen by a late reload after a deactivation', async () => {
 
   // then the row shows Reactivate but focus stays where the admin put it
   await screen.findByText('Deactivated')
-  expect(document.activeElement).toBe(add)
+  await waitForFocus(() => add)
 })
 
 function validationFailed(errors: { field: string; code: string }[]) {
@@ -2190,7 +2190,7 @@ function Probe() {
   const location = useLocation()
   const type = useNavigationType()
   const navigate = useNavigate()
-  useEffect(() => {
+  useLayoutEffect(() => {
     navigateTo = navigate
   })
   return (
@@ -2830,7 +2830,7 @@ test('[web-admin-teachers/R6-S12] Searching does not move focus to the heading',
   await waitFor(() => expect(teacherRows()).toHaveLength(1))
 
   // then
-  expect(document.activeElement).toBe(searchBox())
+  await waitForFocus(() => searchBox())
   expect(document.activeElement).not.toBe(
     screen.getByRole('heading', { level: 1 }),
   )
@@ -3283,7 +3283,7 @@ test('[web-admin-teachers/R6-S23] A failed page load removes the stale rows', as
   failing = false
   fireEvent.click(retry)
   await screen.findByText('Person 21')
-  expect(document.activeElement).toBe(searchBox())
+  await waitForFocus(() => searchBox())
 })
 
 test('[web-admin-teachers/R6-S23] Focus stays on Try again when the retry fails too', async () => {
@@ -3328,7 +3328,7 @@ test('[web-admin-teachers/R6-S25] Back and Forward keep focus in the pager', asy
   await screen.findByText('Person 21')
   press(pagerButton(0, 'next'))
   await screen.findByText('Person 41')
-  expect(document.activeElement).toBe(pagerButton(0, 'previous'))
+  await waitForFocus(() => pagerButton(0, 'previous'))
 
   // when Back goes to page 2
   await go(-1)

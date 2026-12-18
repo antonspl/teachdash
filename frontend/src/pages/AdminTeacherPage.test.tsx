@@ -13,7 +13,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
 import { setUiLanguage } from '../i18n'
@@ -169,7 +169,7 @@ const studentCalls = () => calls(STUDENTS)
 function Nav() {
   const navigate = useNavigate()
   const location = useLocation()
-  useEffect(() => {
+  useLayoutEffect(() => {
     router.navigate = (to) => void navigate(to as string)
     router.where = location.pathname + location.search
   })

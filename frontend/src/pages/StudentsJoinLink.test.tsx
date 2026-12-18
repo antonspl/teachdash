@@ -13,6 +13,7 @@ import '../i18n'
 import { App } from '../App'
 import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
+import { waitForFocus } from '../test-focus'
 
 const fetchMock = vi.fn()
 
@@ -356,7 +357,7 @@ test('[web-teacher-students/R4-S6] A refused clipboard asks to copy by hand', as
 
   // then
   expect(await screen.findByText(en.issuedLink.copyByHand)).toBeTruthy()
-  expect(document.activeElement).toBe(field)
+  await waitForFocus(() => field)
   expect(field.selectionEnd! - field.selectionStart!).toBe(field.value.length)
 })
 

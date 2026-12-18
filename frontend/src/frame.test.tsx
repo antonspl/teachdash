@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { StrictMode, useEffect } from 'react'
+import { StrictMode, useLayoutEffect } from 'react'
 import { useNavigate, MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App'
@@ -91,7 +91,7 @@ function calls(path: string) {
 // Test-only controls to move through the history like the browser's buttons.
 function Probe() {
   const navigate = useNavigate()
-  useEffect(() => {
+  useLayoutEffect(() => {
     router.navigate = navigate as (to: string | number) => void
   }, [navigate])
   return (
@@ -1535,14 +1535,14 @@ test('[web-client/R36-S28] A link to the same path with a different query focuse
 
   // then the h1 is focused and page 1 shows
   await screen.findAllByText('Page 1 of 3', { exact: false })
-  expect(document.activeElement).toBe(title)
+  await waitForFocus(() => title)
 
   // and a pager press from there leaves focus on the pager button
   next = await pagerNext()
   next.focus()
   fireEvent.click(next)
   await screen.findAllByText('Page 2 of 3', { exact: false })
-  expect(document.activeElement).toBe(await pagerNext())
+  await waitForFocus(await pagerNext())
 })
 
 test('[web-client/R36-S9] A path change, Back to another path and a replace follow the old rule', async () => {

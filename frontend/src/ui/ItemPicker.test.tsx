@@ -6,7 +6,7 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import i18next from 'i18next'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -28,7 +28,7 @@ const picked = vi.fn<(type: string, partId: string) => void>()
 
 function Harness() {
   const pickers = useItemPicker()
-  useEffect(() => {
+  useLayoutEffect(() => {
     api = pickers
   })
   return (

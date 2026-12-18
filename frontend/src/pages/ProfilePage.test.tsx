@@ -14,6 +14,7 @@ import en from '../i18n/en.json'
 import ru from '../i18n/ru.json'
 import buttonStyles from '../ui/Button.module.css'
 import { setWide } from '../test-viewport'
+import { waitForFocus } from '../test-focus'
 
 // jsdom has no layout: the menu's placement would find its opener off screen. Placement
 // is checked in the browser (e2e/rail.spec.ts).
@@ -155,7 +156,7 @@ test("[web-profile/R1-S4] Profile Back has a localized label and opens the user'
         )
 
         const cabinet = await screen.findByRole('heading', { name: label })
-        expect(document.activeElement).toBe(cabinet)
+        await waitForFocus(() => cabinet)
         expect(
           screen.queryByRole('heading', { name: copy.profile.title }),
         ).toBeNull()

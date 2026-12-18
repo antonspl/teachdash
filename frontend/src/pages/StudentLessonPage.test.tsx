@@ -23,6 +23,7 @@ import {
 } from '../items/registry'
 import { theoryEntry } from '../items/theory/entry'
 import { setWide } from '../test-viewport'
+import { waitForFocus } from '../test-focus'
 
 // jsdom has no layout: the menu's placement would find its opener off screen.
 vi.mock('../ui/overlayPosition', async (importActual) => ({
@@ -603,7 +604,7 @@ test('[web-student-content/R3-S9] A closed or unknown lesson is not available', 
   backend(() => problem(404, 'NOT_FOUND'))
   fireEvent.click(tryAgain())
   await screen.findByText(en.studentLesson.notFound)
-  expect(document.activeElement).toBe(
+  await waitForFocus(() =>
     screen.getByRole('heading', { level: 1, name: en.parts.pageTitleFallback }),
   )
 })
