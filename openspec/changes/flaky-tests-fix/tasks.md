@@ -14,12 +14,12 @@
 ## 3. Vitest A: passive effect read too early (frontend)
 
 - [x] 3.1 Shared product fix: `usePendingFocus()` in `LessonPage.tsx` (setter records the commit counter, the effect consumes the slot only in a later commit). First classify the 19 assignment sites (`grep -n "pendingFocus.current ="`: 20 lines, one is the clearing at :2171) as (a) followed by a state change in the same task or (b) not; for (b) add `setSettled` as the neighbours do (`:384`, `:422`). Vitests: one sets the slot while an earlier commit's passive effect is pending, one sets a slot with no commit following (it must still be consumed, or the classification shows it impossible). `LessonPage.test.tsx` R9-S5 uses `waitForFocus` (and `retry()` calls `setSettled` if the research shows it is needed). Proof: the pending-passive-effect Vitest fails before the fix and passes after; `LessonPage.test.tsx` and `LessonPageActions.test.tsx` 20 times.
-- [ ] 3.2 `LessonPageActions.test.tsx` R20-S22 `Probe` to `useLayoutEffect`; `LessonPage.test.tsx` R16-S5 `DraftEditor` spy to `useLayoutEffect`; `LessonPage.test.tsx` R14-S8 `findAllByRole('link', {name: ru.items.editor.skip})` with `toHaveLength(2)`; `CourseStudents.test.tsx:1031` `waitForFocus`. Also grep `frontend/src` test files for the same patterns (`useEffect` probes and spies in tests, `toBeFocused` or focus reads right after an `await findBy*`) and fix or list each hit; the hits go to Proofs. Proof: each file 20 times, and each fails before the fix under N CPU burners (`yes > /dev/null &`, N = number of cores) started before the run and killed after it where the cause is inferred.
-- [ ] 3.3 `ItemEditor.test.tsx` R7-S4 and R7-S7: `StubView`/`StubEditor` to `useLayoutEffect`. Proof: the file 20 times.
+- [x] 3.2 `LessonPageActions.test.tsx` R20-S22 `Probe` to `useLayoutEffect`; `LessonPage.test.tsx` R16-S5 `DraftEditor` spy to `useLayoutEffect`; `LessonPage.test.tsx` R14-S8 `findAllByRole('link', {name: ru.items.editor.skip})` with `toHaveLength(2)`; `CourseStudents.test.tsx:1031` `waitForFocus`. Also grep `frontend/src` test files for the same patterns (`useEffect` probes and spies in tests, `toBeFocused` or focus reads right after an `await findBy*`) and fix or list each hit; the hits go to Proofs. Proof: each file 20 times, and each fails before the fix under N CPU burners (`yes > /dev/null &`, N = number of cores) started before the run and killed after it where the cause is inferred.
+- [x] 3.3 `ItemEditor.test.tsx` R7-S4 and R7-S7: `StubView`/`StubEditor` to `useLayoutEffect`. Proof: the file 20 times.
 
 ## 4. Vitest B: focus after Add (frontend, product)
 
-- [ ] 4.1 Move the focus step after Add to `useLayoutEffect` in `items/matching/Editor.tsx`, `items/numeric/Editor.tsx`, `items/test/Editor.tsx`, `items/true-false/Editor.tsx`, and the pattern is in these four Editors only (`grep` for `focusNext` finds no other); no open end. Proof: each Editor's test file 20 times under load (N CPU burners (`yes > /dev/null &`, N = number of cores) started before the run and killed after it), the true-false file first failing before the fix (reproduced 1 of 3).
+- [x] 4.1 Move the focus step after Add (Add only: Remove and Move keep the passive effect, a closing dialog hands focus back after a layout effect) to `useLayoutEffect` in `items/matching/Editor.tsx`, `items/numeric/Editor.tsx`, `items/test/Editor.tsx`, `items/true-false/Editor.tsx`, and the pattern is in these four Editors only (`grep` for `focusNext` finds no other); no open end. Proof: each Editor's test file 20 times under load (N CPU burners (`yes > /dev/null &`, N = number of cores) started before the run and killed after it), the true-false file first failing before the fix (reproduced 1 of 3).
 
 ## 5. Playwright E2: focus and guard (frontend)
 
@@ -36,7 +36,7 @@
 
 ## 7. Vitest C: CPU cost (frontend)
 
-- [ ] 7.1 true-false `Editor.test.tsx` R2-S3 and test `Editor.test.tsx` R1-S4: lower the cost without changing the THEN (a seeded list where the GIVEN allows); else a per-test timeout with a comment naming the measured cost (D-U2). Proof: each file 20 times and under N CPU burners (`yes > /dev/null &`, N = number of cores) started before the run and killed after it (the measured cost before and after); listed under "Engineer must look" if the flow changed.
+- [x] 7.1 true-false `Editor.test.tsx` R2-S3 and test `Editor.test.tsx` R1-S4: lower the cost without changing the THEN (a seeded list where the GIVEN allows); else a per-test timeout with a comment naming the measured cost (D-U2). Proof: each file 20 times and under N CPU burners (`yes > /dev/null &`, N = number of cores) started before the run and killed after it (the measured cost before and after); listed under "Engineer must look" if the flow changed.
 
 ## 8. Backend G3, hub sleeps, G4 (backend)
 

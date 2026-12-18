@@ -503,6 +503,10 @@ test.each([
     expect(region.contains(counter())).toBe(false)
     expect(writes()).toEqual([])
   },
+  // 24 statements are added one click at a time, each a render of the whole list and four
+  // accessible-name lookups: 2.2 to 5.4 s here under a machine load of 30 or more (10 cores),
+  // over the 5 s default on a loaded runner. The GIVEN is one statement, so the list cannot be seeded.
+  30_000,
 )
 
 test('[web-item-true-false/R2-S4] Typing emits the statements as typed, mounting emits nothing', async () => {

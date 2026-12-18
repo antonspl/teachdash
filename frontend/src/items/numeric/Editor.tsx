@@ -156,6 +156,16 @@ export function NumericEditor({
     focusNext.current = null
     controls.current.get(target)?.focus()
   })
+  // Add focuses its new row in the commit that renders it: a passive effect can run after a
+  // later flush has moved the page on (the Remove and Move focus stays passive, a closing
+  // dialog hands focus back first).
+  const focusAdded = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const target = focusAdded.current
+    if (target === null) return
+    focusAdded.current = null
+    controls.current.get(target)?.focus()
+  })
   // The caret of a number input whose comma was written back as a dot: React moves the caret
   // to the end when it writes a value, so it is set again before the paint.
   const caret = useRef<{
@@ -335,7 +345,8 @@ export function NumericEditor({
       tolerance: '0',
       unit: '',
     }
-    change([...rows, question], key('text', question.id))
+    focusAdded.current = key('text', question.id)
+    change([...rows, question])
   }
 
   function confirmRemove(id: number) {

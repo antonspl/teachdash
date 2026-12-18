@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { jsonEqual } from '../../pages/useItemDraft'
 import { Button } from '../../ui/Button'
@@ -175,6 +182,16 @@ export function TrueFalseEditor({
     focusNext.current = null
     controls.current.get(target)?.focus()
   })
+  // Add focuses its new row in the commit that renders it: a passive effect can run after a
+  // later flush has moved the page on (the Remove and Move focus stays passive, a closing
+  // dialog hands focus back first).
+  const focusAdded = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const target = focusAdded.current
+    if (target === null) return
+    focusAdded.current = null
+    controls.current.get(target)?.focus()
+  })
   // Where the focus goes when the "Remove statement" dialog closes over an opener that is gone
   // or disabled (a resync shrank the list): the first statement's text.
   const listRef = useRef<HTMLOListElement>(null)
@@ -271,7 +288,8 @@ export function TrueFalseEditor({
 
   function addStatement() {
     const statement: Statement = { id: newId(), text: '', answer: 'true' }
-    change([...rows, statement], allowNotStated, key('text', statement.id))
+    focusAdded.current = key('text', statement.id)
+    change([...rows, statement])
   }
 
   function confirmRemove(id: number) {
