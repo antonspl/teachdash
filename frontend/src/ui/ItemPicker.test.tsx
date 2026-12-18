@@ -883,3 +883,23 @@ test('[web-content-items/R2-S23] Focus that returns to the panel scrolls "Add it
   })
   expect(scroll).toHaveBeenCalledTimes(1)
 })
+
+test('[web-content-items/R2-S23] A press that starts in the panel and is released outside it does not leave the scroll-back off', () => {
+  render(<Harness />)
+  open()
+  const scroll = vi.mocked(Element.prototype.scrollIntoView)
+  scroll.mockClear()
+  box = { left: 100, top: -500, right: 220, bottom: -460 }
+  const second = entries()[1]
+
+  // press inside, drag out, release on the page
+  act(() => (document.activeElement as HTMLElement).blur())
+  fireEvent.pointerDown(second)
+  fireEvent.pointerUp(document.body)
+
+  // focus coming back from outside scrolls "Add item" into view again
+  fireEvent.focusIn(second, {
+    relatedTarget: screen.getByRole('button', { name: 'Next' }),
+  })
+  expect(scroll).toHaveBeenCalledTimes(1)
+})
