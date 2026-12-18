@@ -102,7 +102,9 @@ while IFS= read -r name; do
     printf 'CI of main is red.\n\n'
     printf -- '- Run: %s\n- SHA: %s\n- Merged PR: %s\n- Failed: %s\n' "$run_url" "$sha" "$pr_text" "$name"
   } >"$body"
-  read_gh "the issues" issue list --state open --search "$name in:title" --json number,title --limit 200
+  # The title is searched as one quoted phrase, so a `-`, `:` or quote in the name is no search syntax; jq matches the exact title.
+  phrase=${title//[\"\\]/ }
+  read_gh "the issues" issue list --state open --search "\"$phrase\" in:title" --json number,title --limit 200
   if [ "$(jq 'length' <<<"$out")" -ge 200 ]; then
     printf '%s: 200 open issues match, cannot tell which is the issue of this name, look by hand\n' "$title" >&2
     rc=1
