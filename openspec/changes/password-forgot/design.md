@@ -20,18 +20,18 @@ Goals: a self-service reset that tells a stranger nothing about accounts, in bot
 The decisions D1-D8 are in the proposal's Clarifications; the technical form follows.
 
 ### D1. Background work in `smtp` mode
-- A `PasswordResetController` (`POST /api/password-resets`) validates the request, and the two limiters have already run (D7). In `smtp` mode it submits the work to a dedicated in-process executor bean (for example `passwordResetExecutor`, a small pool) and returns 202 with no body. The task calls the service: find the active account by normalised address, then issue and mail the link (D3, D4). Failures other than D4 are logged by outcome only (no address) and dropped.
+- A `PasswordResetController` (`POST /api/password-resets`) validates the request, and the two limiters have already run (D7). In `smtp` mode it submits the work to a dedicated in-process executor bean (for example `passwordResetExecutor`, a small pool) and returns 202 with no body. The task is submitted unconditionally for every well-formed address; the account lookup is inside the task, so no read-dependent step precedes the 202 (R18-S11 shows the held task, the rest is by design). The task calls the service: find the active account by the normalised address (D3), then issue and mail the link. Failures other than D4 are logged by outcome only (no address) and dropped.
 - In `response` mode the same service call runs in the request and the body is `{link}` or empty (D5).
-- The per-IP and per-address limits (D3) bound the load, so the executor is a small pool with an ordinary queue.
+- The executor is a small pool with a bounded queue (a fixed capacity). `RejectedExecutionException` from the submit is caught in the controller: the task is dropped (nothing stored, nothing mailed), an outcome code is logged without the address, and the answer is the same 202, never a 500. On shutdown queued tasks are lost; the user asks again (Risks). R18-S18 uses an executor that rejects every task.
 - Test form of the timing scenario (R18-S11): the test config replaces the executor bean with one the test can hold and release (a latch around the task). While it is held, the 202 for the known and the unknown address arrive with identical headers and empty bodies, and the database has no new link and no `mail.send` job; after the release the known account has the link and the job and the unknown address has nothing. Other scenarios use a same-thread executor so the work has run when the response arrives.
 
 ### D2. The swallow runs outside the transaction
 The service method is not `@Transactional`. It runs the issue and the enqueue in one `TransactionTemplate` callback, as `PasswordLinkService.use` does, and catches the throttle 429 and `EMAIL_NOT_DELIVERABLE` outside it: the callback's rollback leaves no link and no job. Catching inside would give `UnexpectedRollbackException`.
 
 ### D3. Request and limiters
-- A request record `PasswordResetRequest(@NotBlank @EmailAddress String email)` (the R11 rule, nothing new), `toString` hides the address (constitution section 5).
+- A request record `PasswordResetRequest(@EmailAddress String email)` (the R11 rule, nothing new; `@EmailAddress` already refuses blank) whose compact constructor applies `Normalize.strip`, as `LoginRequest` and `StudentLookupRequest` do, so " a@b.c " gives 202 and not 400; `toString` hides the address (constitution section 5). A bad field gives 400 `VALIDATION_FAILED` with `errors`, no body gives 400 `MALFORMED_REQUEST` (`ApiExceptionHandler`).
 - `RateLimitFilter` gets an entry for the exact path `/api/password-resets` with `teachdash.rate-limit.password-reset-ip.max` (10) and `.window` (10m), before CSRF and validation, a full store lets a new key through uncounted. The map now has 11 pairs, so it uses `Map.ofEntries` (`Map.of` stops at 10).
-- A new `PasswordResetEmailLimiter` like `LoginEmailLimiter`: one counter per normalised address (trim, lower case), `teachdash.rate-limit.password-reset-email.max` (3) and `.window` (1h), counts every request that passed CSRF and validation before the lookup, so unknown addresses count too. A full store evicts below-limit keys first, then the soonest-ending entry. A request over the limit is a coded 429 with `Retry-After` in whole seconds; the controller calls the limiter after validation and before submitting the work.
+- A new `PasswordResetEmailLimiter` like `LoginEmailLimiter`: one counter per normalised address, and the account lookup uses the same normalisation (one shared step: strip, then lower case with `Locale.ROOT`, lookup by `findByEmailIgnoreCase`), `teachdash.rate-limit.password-reset-email.max` (3) and `.window` (1h), counts every request that passed CSRF and validation before the lookup, so unknown addresses count too. A full store evicts below-limit keys first, then the soonest-ending entry. A request over the limit is a coded 429 with `Retry-After` in whole seconds; the controller calls the limiter after validation and before submitting the work.
 - All four properties are in `application.properties`; `application-test.properties` lifts the two `.max` values to 1000000; limit scenarios set their own values with `@TestPropertySource`.
 
 ### D4. Security
@@ -50,7 +50,10 @@ None.
 
 ## Risks / Trade-offs
 
+- A self-request voids the owner's earlier self-requested unused link; an admin account's self-request voids all its unused links (the `store()` rule for an admin issuer).
 - A reset mail can be delayed or lost if the process stops between the 202 and the background task; the user asks again, bounded by R19. Accepted in `smtp` mode to keep the answer time equal.
 - `response` mode makes the timing differ; it is refused on https (R17), so it is dev and tests only.
+- Accepted (spec critique F8): anyone who knows an address can use up its 3 requests per hour from any IP (the IP limit is per /64, so many addresses can be hit), mail it up to 3 reset mails an hour, and by a new request void the self-requested link already in the owner's inbox. R19 chooses this; `LoginEmailLimiter` has the same lockout trade-off (R15).
+- Accepted (spec critique F5): in `response` mode a public caller who knows an address gets a working takeover link. R17 refuses only an `https://` base URL, so an `http://` deployment on a public host would be exposed. Kept as the issue and engineer decision 1 say; tightening the guard modifies R17, which PR #783 modifies, so it is follow-up issue #786.
 - A flood of distinct addresses can fill the address store; below-limit keys are evicted first, so an address already at its limit stays limited.
 - Merge conflicts in `RateLimitFilter` and the properties files are possible with other open changes; keep both sides.

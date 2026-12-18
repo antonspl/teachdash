@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R18 A forgotten password is reset by a mailed link
-`POST /api/password-resets` with an `email` SHALL need no session (CSRF applies) and answer the same 202 for every well-formed address, known or not. An active account of any role gets a new reset link (R7) mailed in its language (mail R3); other addresses get nothing. In `smtp` mode (R17) the body is empty and the answer comes before the lookup, store and enqueue. In `response` mode the body is `{link}` for an active account. A bad email gets 400 `VALIDATION_ERROR` (R11).
+`POST /api/password-resets` with an `email` SHALL need no session (CSRF applies) and answer the same 202 for every well-formed address. An active account of any role gets a new reset link (R7) mailed in its language; others get nothing. In `smtp` mode (R17) the body is empty and the answer comes before the lookup. In `response` mode, a further link-returning endpoint beside those of R17, the body is `{link}` for an active account and nothing is mailed. Bad input gets 400 (R11).
 
 #### Scenario: accounts/R18-S1 Known, unknown and deactivated addresses get the same answer
 - **GIVEN** `smtp` mode, an active teacher with a password, a deactivated teacher with a password, and an address with no account
@@ -25,13 +25,13 @@
 
 #### Scenario: accounts/R18-S5 A repeat request voids the earlier self-requested link only
 - **GIVEN** `smtp` mode, an active teacher with a password and an unused link issued by an admin for that teacher
-- **WHEN** a visitor requests a password reset twice, the worker runs due jobs after each, and the links are used
-- **THEN** two mails are sent, the link of the first mail gets 410 with code `LINK_INVALID`, the link of the second mail sets a password, and the admin-issued link was usable until then
+- **WHEN** a visitor requests a password reset twice with the worker running due jobs after each, the admin-issued link is checked with `POST /api/password-links/check`, then the link of the second mail is used and then the link of the first mail
+- **THEN** two mails are sent, the check of the admin-issued link says it is valid, the use of the second link sets a password, and the first link gets 410 with code `LINK_INVALID`
 
 #### Scenario: accounts/R18-S6 An account without a password and the admin account get a link
 - **GIVEN** `smtp` mode, an active teacher who never set a password, and the admin account
 - **WHEN** a visitor requests a password reset for each address and the worker runs due jobs
-- **THEN** both responses are 202 with an empty body, one mail goes to each address, the teacher's link sets a password, and the admin's mail is in English
+- **THEN** both responses are 202 with an empty body, one mail goes to each address, the teacher's link sets a password, the admin's mail is in English, and a second request by the admin voids the admin's earlier unused links
 
 #### Scenario: accounts/R18-S7 A student removed by a teacher still gets a link while the account is active
 - **GIVEN** `smtp` mode and an active student with a password whose teacher removed them from the teacher's list
@@ -51,7 +51,7 @@
 #### Scenario: accounts/R18-S10 Response mode returns the link for an active account only
 - **GIVEN** `response` mode, an active teacher with a password, a deactivated teacher and an address with no account
 - **WHEN** a visitor requests a password reset for the three addresses, and the returned link is used with `POST /api/password-links`
-- **THEN** the response for the active teacher is 202 with exactly the property `link` and the link sets a password, and the other two are 202 with an empty body, with no link stored for them
+- **THEN** the response for the active teacher is 202 with exactly the property `link` and the link sets a password, the other two are 202 with an empty body with no link stored for them, and no `mail.send` job exists for any of the three
 
 #### Scenario: accounts/R18-S11 The answer does not wait for the account work
 - **GIVEN** `smtp` mode, an active teacher, an address with no account, and the background executor of the reset work held by the test so its tasks do not run
@@ -61,17 +61,22 @@
 #### Scenario: accounts/R18-S12 A throttled mail is swallowed
 - **GIVEN** `smtp` mode, an active teacher with a password and an unused link, and the teacher's address has already used its 5 mails of the hour (mail R3)
 - **WHEN** a visitor requests a password reset for the address and the worker runs due jobs
-- **THEN** the response is 202 with an empty body, no new link is stored, the older link still sets the password, and no mail is sent
+- **THEN** the response is 202 with an empty body, no new link is stored, the older link still sets the password, and no new mail is sent
 
 #### Scenario: accounts/R18-S13 An undeliverable address is swallowed
 - **GIVEN** `smtp` mode and an active teacher with the email `"c,d"@example.com` and an unused link
 - **WHEN** a visitor requests a password reset for that address and the worker runs due jobs
 - **THEN** the response is 202 with an empty body, no new link is stored, the older link is unchanged, and no `mail.send` job exists
 
-#### Scenario: accounts/R18-S14 A malformed or blank email gets 400
+#### Scenario: accounts/R18-S14 A malformed or blank email gets 400 VALIDATION_FAILED
 - **GIVEN** a visitor with a CSRF token
-- **WHEN** the visitor requests a password reset with the email "not-an-email", with a blank email and with no body
-- **THEN** all three responses are 400 with code `VALIDATION_ERROR`, nothing is stored and no mail is sent
+- **WHEN** the visitor requests a password reset with the email "not-an-email" and with a blank email
+- **THEN** both responses are 400 with code `VALIDATION_FAILED` and an `errors` list naming `email`, nothing is stored and no mail is sent
+
+#### Scenario: accounts/R18-S17 A missing body gets 400 MALFORMED_REQUEST
+- **GIVEN** a visitor with a CSRF token
+- **WHEN** the visitor requests a password reset with no body
+- **THEN** the response is 400 with code `MALFORMED_REQUEST`, nothing is stored and no mail is sent
 
 #### Scenario: accounts/R18-S15 No session is needed but the CSRF token is
 - **GIVEN** `smtp` mode, an active teacher with a password and no session
@@ -82,6 +87,11 @@
 - **GIVEN** `smtp` mode, an active teacher with a password, an address with no account and a malformed address, and the application log captured
 - **WHEN** a visitor requests a password reset for the three addresses and the worker runs due jobs
 - **THEN** the captured log output holds none of the three addresses, the mailed link or its token
+
+#### Scenario: accounts/R18-S18 A rejected background task is dropped with the same answer
+- **GIVEN** `smtp` mode, an active teacher with a password, and the background executor of the reset work replaced by one that rejects every task
+- **WHEN** a visitor requests a password reset for the teacher and the worker runs due jobs
+- **THEN** the response is 202 with an empty body and the same headers as for an unknown address, no link is stored, and no `mail.send` job exists
 
 ### Requirement: R19 Password reset requests are rate limited
 `POST /api/password-resets` SHALL be limited per client IP key (R14), 10 requests per 10 minutes by default, and per normalised address from any IP, 3 per hour by default. Every well-formed request counts for its address, unknown ones too. A request over a limit MUST get 429 `RATE_LIMITED` with `Retry-After` in whole seconds and do no account work. The IP limit runs before CSRF and validation. A full store lets a new IP key through uncounted and evicts below-limit address keys first.

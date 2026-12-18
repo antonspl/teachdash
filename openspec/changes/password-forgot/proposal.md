@@ -14,13 +14,16 @@ Engineer's decisions:
 Decided by the main agent on the engineer's delegation (unattended run):
 
 - **D1 Timing.** In `smtp` mode the request does only validation and the two limiters, then hands the lookup, link store and mail enqueue to an in-process background task and answers 202 at once. In `response` mode (dev and tests only, refused on https) the work runs in the request so the body can carry `{link}`; timing is not claimed there. No job row holds the address. Undo: run the work inline.
-- **D2 Email field.** The existing `@EmailAddress` rule (R11, one rule per field); a malformed address gets 400 `VALIDATION_ERROR`, which reveals only the syntax the caller sent.
-- **D3 Voiding.** A self-request voids only the account's own earlier self-requested unused link and stores a new one (existing `store()` behaviour); admin- or teacher-issued unused links stay valid. No R7 edit.
+- **D2 Email field.** The existing `@EmailAddress` rule (R11, one rule per field); a malformed or blank address gets 400 `VALIDATION_FAILED` and a missing body 400 `MALFORMED_REQUEST` (the codes of R11), which reveal only the syntax the caller sent.
+- **D3 Voiding.** A self-request stores a new link through the existing `store()`: a non-admin account voids only its own earlier unused self-requested links, so admin- or teacher-issued unused links stay valid; an admin account's self-request voids all that admin's unused links (the admin issuer rule of `store()`). No R7 edit.
 - **D4 Swallowed failures.** The mail throttle 429 (#416) and `EMAIL_NOT_DELIVERABLE` 422 at enqueue are swallowed: link and mail are rolled back (no link stored), the answer is the same 202. The swallow happens outside the transaction.
 - **D5 Body.** `response` mode: `{link}` only for an active account, an empty body otherwise. `smtp` mode: always an empty body.
 - **D6 Who gets a link.** Any active account of any role (admin included, in `en`), with or without a password. Deactivated or unknown: nothing stored or mailed, same 202. A student removed by a teacher whose account is still active is an active account.
 - **D7 Limits.** A per-address limiter like `LoginEmailLimiter`: one counter per normalised address, counts every well-formed request before the account lookup (unknown addresses too), defaults 3 per 1h, a full store evicts below-limit keys first. A per-IP `RateLimitFilter` entry, 10 per 10m, before CSRF and validation, a full store lets a new key through uncounted (R14/R32 pattern). Both answer 429 `RATE_LIMITED` with `Retry-After`; both lifted in `application-test.properties`.
 - **D8 Logs.** No address, link, token or IP key in logs, exception messages or metrics; the request DTO hides the address in `toString`.
+
+- **D9 Queue (spec critique F3).** The background executor has a bounded queue. A task it rejects is dropped (nothing stored, nothing mailed, outcome code logged) and the answer is the same 202. On shutdown queued tasks are lost and the user asks again.
+- **D10 Response mode (spec critique F5, Q1).** `{link}` in `response` mode stays as the issue and decision 1 say (dev and tests only, guarded by R17). Tightening the guard would modify R17, which open PR #783 modifies, so it is out of this change; follow-up issue #786. Engineer must look.
 
 Research (two angles, done): A, the backend issuance path, mail outbox, limiters, security config and logging; B, the interaction of the spec with R7, R8, R16, R17 and PR #783. Conclusions are in `design.md` "Context".
 
@@ -30,7 +33,7 @@ A teacher or student who forgot the password has no way back except asking an ad
 
 ## What changes
 
-- New public endpoint `POST /api/password-resets` (R18): same 202 for every well-formed address; an active account gets a reset-password mail with a new link (R7); `{link}` in the body only in `response` mode.
+- New public endpoint `POST /api/password-resets` (R18): same 202 for every well-formed address; an active account gets a reset-password mail with a new link (R7); `{link}` in the body only in `response` mode (a further link-returning endpoint beside R17's list, nothing mailed there).
 - In `smtp` mode the answer is sent before the account work, so its time does not show whether the account exists.
 - Rate limits per client IP (10 per 10 minutes) and per normalised address (3 per hour) (R19).
 
