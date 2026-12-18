@@ -20,7 +20,7 @@ import com.teachdash.support.TestClient;
 
 import io.restassured.response.Response;
 
-/** student-enrolment R16-S1 to R16-S5 and R16-S7 to R16-S9: the per-teacher budget of mailed links in smtp mode. */
+/** student-enrolment R16-S1 to R16-S5 and R16-S7 to R16-S10: the per-teacher budget of mailed links in smtp mode. */
 @TestPropertySource(properties = {
 		"teachdash.rate-limit.teacher-mail.max=2",
 		"teachdash.rate-limit.teacher-mail.window=1h"
@@ -280,5 +280,33 @@ class TeacherMailLimitSmtpModeTest extends SmtpModeTest {
 		assertEquals(0, usersWithEmail(refused));
 		// and the second is 429 with code RATE_LIMITED
 		second.then().statusCode(429).body("code", equalTo("RATE_LIMITED"));
+	}
+
+	@Test
+	@DisplayName("[student-enrolment/R16-S10] Assigning an existing student over the budget is refused")
+	void assigningAnExistingStudentOverTheBudgetIsRefused() {
+		// given smtp mode, a teacher budget of 2 per hour, a teacher who has used it, and an existing student
+		// account with no teacher and no password
+		TestClient teacher = teacher();
+		spend(teacher, 2);
+		String email = address("existing.r16s10");
+		UUID student = createStudent(email, null);
+		int jobsBefore = mailJobs().size();
+		long assignmentsBefore = assignmentCount();
+
+		// when the teacher registers the student's email and the worker runs due jobs
+		var response = register(teacher, email);
+		worker.runDue();
+
+		// then the response is 429 with code RATE_LIMITED and a Retry-After between 1 and the window in seconds
+		assertMailThrottled(response);
+		// and the student is not assigned to the teacher
+		assertEquals(assignmentsBefore, assignmentCount());
+		// and no new link is stored
+		assertEquals(0, tokenCount(student));
+		// and no mail is queued or sent
+		assertEquals(jobsBefore, mailJobs().size());
+		assertTrue(jobsFor(email).isEmpty());
+		assertTrue(sender.sentTo(email).isEmpty());
 	}
 }
