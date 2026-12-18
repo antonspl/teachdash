@@ -10,7 +10,7 @@
 
 ## 2. Test review
 
-- [ ] 2.1 Engineer approves the tests in the PR. HARD STOP: no production code before approval
+- [x] 2.1 Engineer approves the tests in the PR. HARD STOP: no production code before approval
 
 ## 3. Implementation
 
@@ -21,8 +21,8 @@
 
 ## 4. Checks
 
-- [ ] 4.1 `openspec validate mail-links-students --strict` passes (every MODIFIED body below 500 characters)
-- [ ] 4.2 `scripts/check-scenario-coverage.sh` passes; every scenario ID has a test
+- [x] 4.1 `openspec validate mail-links-students --strict` passes (every MODIFIED body below 500 characters)
+- [x] 4.2 `scripts/check-scenario-coverage.sh` passes; every scenario ID has a test
 
 ## Workflow follow-up
 
