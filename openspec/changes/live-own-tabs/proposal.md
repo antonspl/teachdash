@@ -32,7 +32,7 @@ None.
 
 ### Modified Capabilities
 
-- `live-lesson`: ADDED R15; MODIFIED R5 and R11 (their text and the first scenario each, about the student's streams). R12 is unchanged.
+- `live-lesson`: ADDED R15; MODIFIED R5 (text and R5-S1) and R11 (R11-S1 only, its text is unchanged), about the student's streams. R12 is unchanged.
 
 ## Impact
 
