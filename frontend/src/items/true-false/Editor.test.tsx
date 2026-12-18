@@ -1938,6 +1938,10 @@ test.each(UIS)(
     expect(listMessages()).toEqual([generic('INVALID_TYPE')])
     expect(marked()).toEqual([])
   },
+  // Five full open, save and cleanup rounds in one test: 0.4 to 0.6 s alone, 5.2 s once
+  // under 20 CPU burners (10 cores) and 2.3 to 3.4 s under 30, over the 5 s default on a
+  // loaded runner. The rounds are the GIVENs of the codes, so they cannot be seeded.
+  30_000,
 )
 
 test.each([
