@@ -49,7 +49,6 @@ class PasswordResetHeldTest extends PasswordResetBase {
 		long linksWhileHeld = tokenCount(teacherId);
 		int jobsWhileHeld = mailJobs().size();
 		HELD.release();
-		worker.runDue();
 
 		// then both responses are 202 with an empty body while no link is stored and no mail.send job exists
 		forKnown.then().statusCode(202).body(emptyOrNullString());
