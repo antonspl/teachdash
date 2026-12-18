@@ -107,6 +107,7 @@ while :; do
         failed=()
         infra=0
         backend_test=0
+        non_backend=0
         ci_ok=""
         while IFS=$'\t' read -r name conclusion steps; do
           if [ "$name" = ci-ok ]; then
@@ -116,7 +117,12 @@ while :; do
           case $conclusion in success | skipped) continue ;; esac
           failed+=("$name")
           IFS='|' read -r -a step_list <<<"$steps"
-          [ "$name" = backend ] && [[ "|$steps|" == *"|Test|"* ]] && backend_test=1
+          # The backend job is a matrix: `backend (1)`, `backend (2)`.
+          if [ "$name" = backend ] || [[ $name == "backend ("* ]]; then
+            [[ "|$steps|" == *"|Test|"* ]] && backend_test=1
+          else
+            non_backend=1
+          fi
           if [ -n "$steps" ] && infra_step "${step_list[@]}"; then infra=1; fi
         done < <(printf '%s\n' "$view" | sed 1d)
         if [ "${#failed[@]}" -eq 0 ]; then
@@ -127,7 +133,7 @@ while :; do
           rerun_done=1
           reason="rerun not started"
         else
-          if [ "$gate" = tests ] && [ "${#failed[@]}" -eq 1 ] && [ "${failed[0]}" = backend ]; then
+          if [ "$gate" = tests ] && [ "$non_backend" = 0 ]; then
             [ "$backend_test" = 1 ] || fail "backend (infrastructure)"
             echo "CI expected red (backend)"
             exit 0

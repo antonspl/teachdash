@@ -87,7 +87,7 @@ tests phase of a backend change (tests fail by design); in a frontend change
 tests (a frontend change has no tests phase). A format failure (the `format` job)
 is not expected red. Pull requests run no Playwright tests, so `ci-ok` on a PR does
 not include e2e or the backend tests tagged `@Tag("slow")` (the live event stream tests):
-a PR runs `./gradlew prTest`, `main` runs the full `test`. After a merge, `main` runs the e2e suite on all 3 projects (desktop
+a PR runs `./gradlew prTest`, `main` runs the full `test`. The `backend` job is a matrix of two shards (`backend (1)`, `backend (2)`): each runs the classes whose hashed name falls in its shard (`-PtestShard=<i>/<n>`; leave it out locally to run everything). After a merge, `main` runs the e2e suite on all 3 projects (desktop
 Chromium, phone Chrome, phone Safari), and `ci-ok` on `main` needs it. A red `main`
 opens an issue titled `main red: <name>`, one per failed test or step; fix it
 at once. Run the Playwright tests of a frontend change locally, and `./gradlew test --tests 'com.teachdash.live.*'` (or the full `test`) when the change touches `com.teachdash.live` or other code under slow tests.

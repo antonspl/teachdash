@@ -58,3 +58,10 @@ This is a tooling change with `skip_specs: true`. The spec gate covers the propo
 - [x] 9.1 Tag the live SSE API tests `@Tag("slow")` (on `LiveEventApiTest`), add the task `prTest` (same configuration as `test`, excludes `slow`), and run `prTest` on a PR and the full `test` on `main` and `workflow_dispatch` in the `Test` step.
 - [x] 9.2 Move `spotlessCheck` to the job `format`, a need of `ci-ok` and `main-red`.
 - [x] 9.3 Texts: `CONTRIBUTING.md`, `openspec/workflow.md`, `implementer.md` with `frontend-implementer.md`, `code-gate-reviewer.md`, `orchestrator.md`: a PR does not run the slow backend tests; run them locally for a change under `com.teachdash.live`.
+
+## 10. Backend shards (after the archive)
+
+- [x] 10.1 `-PtestShard=<i>/<n>` in `backend/build.gradle.kts` (stable hash of the top-level class name; malformed value fails the build), for `test` and `prTest`.
+- [x] 10.2 `ci.yml`: the job `backend` is a matrix of two shards, `-PtestShard=<shard>/2`, the Postgres image pulled in the background, artifact names with the shard.
+- [x] 10.3 `scripts/flow/ci-watch` treats `backend (<n>)` as the backend job and "only backend failed" as "every failed job is a backend job"; cases in `scripts/flow/test` for `ci-watch`, `main-red` and `flake`.
+- [x] 10.4 Texts: `CONTRIBUTING.md` and the section "Backend shards" in `design.md`.
