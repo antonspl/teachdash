@@ -2,10 +2,10 @@
 
 ## 1. Failing tests
 
-- [ ] 1.1 Add a stub for the list response with the two counts so the tests compile: the new list-only DTO `LessonListItemResponse` marked `STUB`, returning 0 for both counts, wired into `LessonController.list` mapping (the endpoint returns it with 0 and 0). It is not a schema migration (design: no migration). Verify the existing suite still passes
-- [ ] 1.2 Change the `ListLessonsTest` test for lessons R2-S2 to the seven properties and the counts 0 and 0; verify it fails at its THEN step only
-- [ ] 1.3 Write tests for lessons R2-S8 to R2-S10 in `ListLessonsTest`, with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; create lessons, parts and items directly in GIVEN, never through the list endpoint under test; the WHEN step only calls endpoints and captures responses (R2-S10 WHEN deletes an item and a part through the delete endpoints and lists after each); the tests fail in THEN
-- [ ] 1.4 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new or changed test fails at its THEN step (not in setup), every other test passes, and the coverage script passes
+- [x] 1.1 Add a stub for the list response with the two counts so the tests compile: the new list-only DTO `LessonListItemResponse` marked `STUB`, returning 0 for both counts, wired into `LessonController.list` mapping (the endpoint returns it with 0 and 0). It is not a schema migration (design: no migration). Verify the existing suite still passes
+- [x] 1.2 Change the `ListLessonsTest` test for lessons R2-S2 to the seven properties and the counts 0 and 0; verify it fails at its THEN step only
+- [x] 1.3 Write tests for lessons R2-S8 to R2-S10 in `ListLessonsTest`, with the scenario ID in `@DisplayName` and `// given`, `// when`, `// then`; create lessons, parts and items directly in GIVEN, never through the list endpoint under test; the WHEN step only calls endpoints and captures responses (R2-S10 WHEN deletes an item and a part through the delete endpoints and lists after each); the tests fail in THEN
+- [x] 1.4 Run `./gradlew test` and `scripts/check-scenario-coverage.sh`; verify every new or changed test fails at its THEN step (not in setup), every other test passes, and the coverage script passes
 
 ## 2. Test review
 
