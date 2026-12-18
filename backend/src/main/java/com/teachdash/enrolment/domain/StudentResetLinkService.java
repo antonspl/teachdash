@@ -42,8 +42,7 @@ public class StudentResetLinkService {
 	@Transactional
 	public MailedAccount issueMailedResetLink(UUID studentId, UUID teacherId) {
 		requireOwnStudent(studentId, teacherId);
-		links.issueMailedLink(studentId, teacherId, TokenPurpose.RESET_PASSWORD);
-		User student = users.findById(studentId).orElseThrow(() -> ApiException.notFound());
+		User student = links.issueMailedLink(studentId, teacherId, TokenPurpose.RESET_PASSWORD);
 		return new MailedAccount(studentId, student.getEmail());
 	}
 
