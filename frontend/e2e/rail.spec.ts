@@ -1013,18 +1013,25 @@ test('[web-client/R36-S23] A short phone viewport keeps all Profile actions reac
       const session = await page.context().newCDPSession(page)
       const x = Math.round(box.x + box.width / 2)
       const y = Math.round(box.y + box.height - inset)
-      // A touch swipe goes through the browser's input pipeline, not the
-      // page's frames: under load one swipe can end after a few pixels, so
-      // the user swipes again until Log out is in view.
-      await expect(async () => {
-        await session.send('Input.synthesizeScrollGesture', {
-          x,
-          y,
-          yDistance: -600,
-          gestureSourceType: 'touch',
-        })
-        await expect(logout).toBeInViewport({ ratio: 1, timeout: 1000 })
-      }).toPass()
+      // Closing the menu while the browser still ends the swipe (scrollend
+      // not yet fired) cut the next swipe short: it stopped after a few
+      // pixels in 3 to 7 of 100 runs under load.
+      const scrollEnded = menu.evaluate(
+        (node) =>
+          new Promise<void>((resolve) => {
+            node.addEventListener('scrollend', () => resolve(), { once: true })
+          }),
+      )
+      await session.send('Input.synthesizeScrollGesture', {
+        x,
+        y,
+        yDistance: -600,
+        gestureSourceType: 'touch',
+      })
+      await scrollEnded
+      await expect
+        .poll(() => menu.evaluate((node) => node.scrollTop + node.clientHeight))
+        .toBe(await menu.evaluate((node) => node.scrollHeight))
       await session.detach()
     } else {
       await page.keyboard.press('End')
