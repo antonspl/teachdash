@@ -94,8 +94,8 @@ spotless {
 
 // CI resolves every test dependency with retries before the Test step.
 tasks.register("resolveTestDependencies") {
-    val classpath: FileCollection = configurations.testRuntimeClasspath.get()
-    doLast {
-        classpath.files
-    }
+	val classpath: FileCollection = configurations.testRuntimeClasspath.get()
+	doLast {
+		classpath.files
+	}
 }
