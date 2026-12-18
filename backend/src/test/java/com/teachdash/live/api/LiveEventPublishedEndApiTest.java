@@ -24,7 +24,7 @@ import com.teachdash.support.TestClient;
 @TestPropertySource(properties = "teachdash.live.heartbeat=1h")
 class LiveEventPublishedEndApiTest extends LiveEventApiTest {
 
-	private static final Duration QUIET = Duration.ofMillis(500);
+	private static final Duration QUIET = Duration.ofSeconds(1);
 
 	@Test
 	@DisplayName("[live-lesson/R4-S4] Ending the session sends ended to every stream and closes them, without a tick")
