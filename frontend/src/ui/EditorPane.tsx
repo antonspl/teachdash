@@ -666,6 +666,7 @@ export function EditorPane({
         phone
           ? () => {
               pressing.current = true
+              lostWithWindow.current = null
             }
           : undefined
       }
