@@ -61,6 +61,9 @@ public abstract class LiveEventApiTest extends LiveSessionApiTest {
 		return stream;
 	}
 
+	/** The least real time of every "nothing came" window. */
+	protected static final Duration QUIET_FLOOR = Duration.ofSeconds(1);
+
 	/** The time a number of heartbeats take, plus the usual bound for scheduling delay. */
 	protected Duration heartbeats(int count) {
 		return heartbeat.multipliedBy(count).plus(SseStream.WAIT);
@@ -116,9 +119,9 @@ public abstract class LiveEventApiTest extends LiveSessionApiTest {
 		assertTrue(before.stream().noneMatch(Event.class::isInstance), before.toString());
 	}
 
-	/** The items of a quiet window: the stream is read until three keepalive comments came, so the window counts ticks. */
+	/** The items of a quiet window: what is queued, then three more keepalive comments and at least a second of real time. */
 	protected List<Item> readQuiet(SseStream stream) {
-		return stream.readThroughComments(3, heartbeats(3));
+		return stream.readThroughComments(3, QUIET_FLOOR, heartbeats(3));
 	}
 
 	/** Reads for a few heartbeats; no event came and the stream stayed open. */

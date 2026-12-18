@@ -22,7 +22,7 @@ import io.restassured.response.Response;
 @TestPropertySource(properties = "teachdash.live.heartbeat=1h")
 class LiveAnswerRestartExpiredApiTest extends LiveAnswerChangeApiTest {
 
-	private static final Duration QUIET = Duration.ofMillis(500);
+	private static final Duration QUIET = Duration.ofSeconds(1);
 
 	@Test
 	@DisplayName("[live-lesson/R11-S5] Only a participant of an active session on that lesson is announced")

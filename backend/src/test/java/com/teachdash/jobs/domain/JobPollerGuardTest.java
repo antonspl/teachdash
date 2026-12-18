@@ -1,6 +1,7 @@
 package com.teachdash.jobs.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -145,6 +146,7 @@ class JobPollerGuardTest {
 		});
 		try {
 			shutdown.start();
+			awaitWaiting(shutdown);
 			Thread.sleep(300);
 
 			// then
@@ -154,7 +156,19 @@ class JobPollerGuardTest {
 			release.countDown();
 			shutdown.join(LIMIT.toMillis());
 		}
+		assertFalse(shutdown.isAlive(), "shutdown did not return after the handler finished");
 		assertEquals("finished", outcome.get());
+	}
+
+	/** Waits until the thread waits for the handlers: shutdown was entered and is blocked on the running handler. */
+	private static void awaitWaiting(Thread thread) throws InterruptedException {
+		long deadline = System.nanoTime() + LIMIT.toNanos();
+		while (thread.getState() != Thread.State.TIMED_WAITING && thread.getState() != Thread.State.WAITING) {
+			if (System.nanoTime() > deadline || thread.getState() == Thread.State.TERMINATED) {
+				throw new AssertionError("shutdown did not wait for the handler, state " + thread.getState());
+			}
+			Thread.sleep(5);
+		}
 	}
 
 	private void pollUntil(java.util.function.BooleanSupplier done) {

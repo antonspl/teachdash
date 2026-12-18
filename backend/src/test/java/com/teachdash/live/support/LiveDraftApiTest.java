@@ -21,7 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 public abstract class LiveDraftApiTest extends LiveAnswerChangeApiTest {
 
 	/** How long a stream is watched for events that must not come; the heartbeat is too long to use here. */
-	protected static final Duration QUIET = Duration.ofMillis(250);
+	protected static final Duration QUIET = Duration.ofSeconds(1);
 
 	/** How long an event that must come is waited for. */
 	private static final Duration PATIENCE = Duration.ofSeconds(5);

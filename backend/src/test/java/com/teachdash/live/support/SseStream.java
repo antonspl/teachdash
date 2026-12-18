@@ -329,15 +329,33 @@ public final class SseStream implements AutoCloseable {
 		}
 	}
 
-	/** Reads until the given number of comments came or the stream closed (the last item is then Closed); a timeout ends the read as well. */
-	public List<Item> readThroughComments(int count, Duration timeout) {
+	/**
+	 * A quiet window: first drains what is already queued (it came before this read began), then reads until the
+	 * given number of further comments came and the floor of real time has passed. Returns every item read; the last
+	 * is Closed when the stream closed. Fails when the comments did not arrive within the timeout.
+	 */
+	public List<Item> readThroughComments(int count, Duration floor, Duration timeout) {
 		List<Item> seen = new ArrayList<>();
-		long deadline = System.nanoTime() + timeout.toNanos();
-		long comments = 0;
-		while (comments < count) {
-			Item item = poll(Duration.ofNanos(Math.max(deadline - System.nanoTime(), 0)));
-			if (item == null) {
+		long start = System.nanoTime();
+		long deadline = start + timeout.toNanos();
+		long floorEnd = start + floor.toNanos();
+		Item queued;
+		while ((queued = poll(Duration.ZERO)) != null) {
+			seen.add(queued);
+			if (queued instanceof Closed) {
 				return seen;
+			}
+		}
+		long comments = 0;
+		while (comments < count || System.nanoTime() < floorEnd) {
+			long limit = comments < count ? deadline : Math.min(deadline, floorEnd);
+			Item item = poll(Duration.ofNanos(Math.max(limit - System.nanoTime(), 0)));
+			if (item == null) {
+				if (comments < count) {
+					throw new AssertionError(
+							"only " + comments + " of " + count + " comments within " + timeout + "; seen " + seen);
+				}
+				continue;
 			}
 			seen.add(item);
 			if (item instanceof Closed) {
