@@ -1,0 +1,50 @@
+# Proposal: password-forgot
+
+## Clarifications
+
+Issue #522. The run is unattended; every gate and question is delegated to the main agent. Items 1-4 are the engineer's decisions; D1-D8 were decided by the main agent on the engineer's delegation (unattended run), taking the option easiest to undo.
+
+Engineer's decisions:
+
+1. The stop-list item "weakening access" is confirmed: a public `POST /api/password-resets` in `permitAll`, always 202 with the same body, per-IP and per-address limits, `{link}` only in `response` mode, an empty body in `smtp` mode. Do exactly as the issue says ("Да, делать как в issue"); anything beyond the issue text is a stop-list item.
+2. `accounts` gets ADDED R18 and R19 only. R7 and R17 are not modified (PR #783 modifies them).
+3. Reuse the `reset-password` template of #417, the language is the account's `MailLocale`, scenarios in `en` and `ru`; no new dependency or external service; mail goes through the outbox of #416.
+4. The answer time must not depend on whether the account exists.
+
+Decided by the main agent on the engineer's delegation (unattended run):
+
+- **D1 Timing.** In `smtp` mode the request does only validation and the two limiters, then hands the lookup, link store and mail enqueue to an in-process background task and answers 202 at once. In `response` mode (dev and tests only, refused on https) the work runs in the request so the body can carry `{link}`; timing is not claimed there. No job row holds the address. Undo: run the work inline.
+- **D2 Email field.** The existing `@EmailAddress` rule (R11, one rule per field); a malformed address gets 400 `VALIDATION_ERROR`, which reveals only the syntax the caller sent.
+- **D3 Voiding.** A self-request voids only the account's own earlier self-requested unused link and stores a new one (existing `store()` behaviour); admin- or teacher-issued unused links stay valid. No R7 edit.
+- **D4 Swallowed failures.** The mail throttle 429 (#416) and `EMAIL_NOT_DELIVERABLE` 422 at enqueue are swallowed: link and mail are rolled back (no link stored), the answer is the same 202. The swallow happens outside the transaction.
+- **D5 Body.** `response` mode: `{link}` only for an active account, an empty body otherwise. `smtp` mode: always an empty body.
+- **D6 Who gets a link.** Any active account of any role (admin included, in `en`), with or without a password. Deactivated or unknown: nothing stored or mailed, same 202. A student removed by a teacher whose account is still active is an active account.
+- **D7 Limits.** A per-address limiter like `LoginEmailLimiter`: one counter per normalised address, counts every well-formed request before the account lookup (unknown addresses too), defaults 3 per 1h, a full store evicts below-limit keys first. A per-IP `RateLimitFilter` entry, 10 per 10m, before CSRF and validation, a full store lets a new key through uncounted (R14/R32 pattern). Both answer 429 `RATE_LIMITED` with `Retry-After`; both lifted in `application-test.properties`.
+- **D8 Logs.** No address, link, token or IP key in logs, exception messages or metrics; the request DTO hides the address in `toString`.
+
+Research (two angles, done): A, the backend issuance path, mail outbox, limiters, security config and logging; B, the interaction of the spec with R7, R8, R16, R17 and PR #783. Conclusions are in `design.md` "Context".
+
+## Why
+
+A teacher or student who forgot the password has no way back except asking an admin or teacher. Links now arrive by email, so the account owner can ask for one themselves, without telling a stranger whether an address has an account.
+
+## What changes
+
+- New public endpoint `POST /api/password-resets` (R18): same 202 for every well-formed address; an active account gets a reset-password mail with a new link (R7); `{link}` in the body only in `response` mode.
+- In `smtp` mode the answer is sent before the account work, so its time does not show whether the account exists.
+- Rate limits per client IP (10 per 10 minutes) and per normalised address (3 per hour) (R19).
+
+## Out of scope
+
+- The frontend page that asks for a reset (a separate frontend issue).
+- Editing R4, R7, R8, R16, R17 (they are only referenced); a role or session check on the endpoint.
+- Changing the reset-password mail template or the outbox.
+- A confirmation or CAPTCHA step.
+
+## Capabilities
+
+- `accounts`: ADDED R18, R19. Backend only, one layer. Two new requirements (the limit is 3). No modified requirement.
+
+## Impact
+
+- Backend: a new controller or endpoint with a request record, a new service, the per-address limiter, `PasswordLinkService`, `SecurityConfig`, `RateLimitFilter`, `application.properties`, `application-test.properties`. No Flyway migration, no new dependency.
