@@ -15,8 +15,8 @@ Source: `.agents/reports/flaky-tests-fix/review-769.md` (verbatim). Each finding
 
 ## 1. Backend G1: echo checks (backend)
 
-- [ ] 1.1 Add the shared helper that replaces the UUIDs in `instance` with a fixed token and compares the whole body text including `instance` (`AnswersApiTest` `assertErrors`/`bodyOf`/`tree`), with a test of the helper (a sent value inside a UUID passes, an echo outside it fails), and fix `NumericAnswerTest` R3-S3 (line 141 and the log-capture check), `SubmitAnswerTest` R2-S7, `FreeTextAnswerTest` R3-S4, `HomeworkCreateApiTest` R1-S3. Proof: a failing run before the fix (a sent value taken from a real UUID of the same response, fixed in the test) and each class 20 times in a row with no failure.
-- [ ] 1.2 Move the ten `assertNoEcho` copies (`items/api/*PayloadTest`, `AudioPayloadTest:214,287`, `VoiceRecordingAnswerTest:200`) to one helper using the same comparison; grep for other whole-body `not(containsString` and fix them (`grep -rn "assertNoEcho" backend/src/test`: 10 files). Proof: the grep result in the report; each touched class 20 times.
+- [x] 1.1 Add the shared helper that replaces the UUIDs in `instance` with a fixed token and compares the whole body text including `instance` (`AnswersApiTest` `assertErrors`/`bodyOf`/`tree`), with a test of the helper (a sent value inside a UUID passes, an echo outside it fails), and fix `NumericAnswerTest` R3-S3 (line 141 and the log-capture check), `SubmitAnswerTest` R2-S7, `FreeTextAnswerTest` R3-S4, `HomeworkCreateApiTest` R1-S3. Proof: a failing run before the fix (a sent value taken from a real UUID of the same response, fixed in the test) and each class 20 times in a row with no failure.
+- [x] 1.2 Move the ten `assertNoEcho` copies (`items/api/*PayloadTest`, `AudioPayloadTest:214,287`, `VoiceRecordingAnswerTest:200`) to one helper using the same comparison; grep for other whole-body `not(containsString` and fix them (`grep -rn "assertNoEcho" backend/src/test`: 10 files). Proof: the grep result in the report; each touched class 20 times.
 
 ## 2. Backend G2: instant format (backend, product)
 
