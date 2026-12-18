@@ -1,0 +1,69 @@
+# Proposal: mail-links-students
+
+## Clarifications
+
+Issue #521 (closes #52 into this change). Backend only. Depends on #417 mail-links-accounts and #416 mail-outbox, both merged. The run is unattended. Reserved range: `student-enrolment` R1, R4, R12 and `accounts` R7, R17, all modified; no requirement is added; the accounts range R18-R19 belongs to #522 and is not touched.
+
+Engineer's own answer (AskUserQuestion, unattended-run start):
+
+| # | Question | Decision |
+|---|---|---|
+| E1 | Stop list "weakening authentication or access": #521 changes the answers of the student endpoints (link mailed, not in the response). Do it as in the issue? | "Да, делать как в issue" (yes, as in the issue). |
+
+Each decision below was decided by the main agent on the engineer's delegation (unattended run).
+
+| # | Question | Decision, reason, how to undo |
+|---|---|---|
+| D1 | The issue says the student endpoints keep returning the link in every mode "until this issue merges". How does accounts R17 change? | MODIFIED as well: R17 loses its sentence that the teacher's student endpoints return the link in every mode; R17-S6 (ID and title kept) now says that in `smtp` mode they mail the links and answer 201 `{id, mailedTo}` and 202 `{mailedTo}`. R17 is also shortened below 500 characters. Accounts deltas stay R7 and R17 only. Reason: the issue's own condition ends with this change; design.md "Deviation". Undo: keep R17 as it is and let R1 and R12 contradict it (not advisable). |
+| D2 | What do the endpoints return? | `response` mode unchanged: 201 `{id, setPasswordLink}` and 201 `{link}`. `smtp` mode: register 201 with exactly `id` and `mailedTo`; reset-link 202 with exactly `mailedTo`. Reason: #417 D2, CI e2e and the UI read today's shapes. Undo: none needed. |
+| D3 | Which address is in `mailedTo`? | The email as stored (#417 D6), also for an assigned existing account whose submitted email differs in case (R1-S20). Reason: the mail goes to the address on the account. Undo: echo the submitted address. |
+| D4 | What does the throttle (mail R3, 6th mail per address per hour) do? | 429 `RATE_LIMITED` with `Retry-After`; nothing is stored or assigned (no student, no assignment, no new link), the older link stays valid, no mail (R1-S24, R12-S13). Reason: the issue; #417 D5. Undo: not applicable. |
+| D5 | An address the queue refuses? | 422 `EMAIL_NOT_DELIVERABLE` (the existing `requireDeliverable` of #417 C4), one scenario per endpoint (R1-S25, R12-S14), nothing stored. Reason: `@EmailAddress` accepts a quoted local part the queue refuses; without this the call answers 500. Undo: drop the check. Engineer must look: the status and code are new for these two endpoints (they exist for the admin endpoints). |
+| D6 | Role and ownership in `smtp` mode? | Reset-link as teacher B for teacher A's student, and for ids that are not own students: 404, no mail (R12-S15); both endpoints as admin and as student: 403, no mail (R1-S27, R12-S16). The deactivated teacher's 401 stays as in the existing scenarios. Undo: none needed. |
+| D7 | How is the #52 guard written? | R4-S17: a database trigger that fails the delete of the assignment leaves the student's links unused and the assignment in place (precedent for a trigger: `accounts/api/FailedResponseWriteTest`; R1-S12 uses a Mockito spy). It passes at pass 1; tasks.md reports it to the reviewer next to the failing tests. Undo: drop R4-S17. |
+| D8 | Where do the 409 codes and their order go once R1's body is shortened? | R1-S23 fixes them in `smtp` mode as the code checks them (`StudentRegistrationService`): a teacher or admin account `EMAIL_TAKEN`; then a student assigned to this teacher `ALREADY_ENROLLED`; then a student with a teacher or with a password `STUDENT_EXISTS`. R1-S2 to S5, S14 and S16 keep them in `response` mode. Undo: restore the sentence in R1. |
+| D9 | Same transaction? | R1-S26 and R12-S17: a failure after the mail is queued rolls everything back and no mail is sent. Undo: none needed. |
+| D10 | Language and voiding? | Language by `MailLocale` of the student's native language (R13): R1-S22 and R12-S11 for `ru` and `en`. A teacher voids only their own older link in `smtp` mode too (R12-S12; R1-S21 for the admin's link on assigning). Undo: none needed. |
+| D11 | accounts R7? | One sentence: removal of the student by the issuing teacher (student-enrolment R4) is a reason a link is rejected; new R7-S8. R7 is shortened below 500 characters. Undo: delete S8 and the sentence. |
+| D12 | The R17-S6 title? | It keeps its exact current title ("... return the link in every mode") because `openspec validate --strict` matches the scenario header text of a MODIFIED block; its body now describes `smtp` mode. The wording is stale only in the title. Undo: rename the scenario in a later change that archives with a RENAMED header. |
+
+Size: the issue accepts it: MODIFIED only, nothing ADDED. Every MODIFIED body is below 500 characters: detail moved into scenarios with no behaviour change and every scenario ID kept (R1 481, R4 481, R12 470, R7 491, R17 428). New scenarios continue after the last number on main: R1-S19 to S27 (9), R4-S17 (1), R12-S10 to S17 (8), accounts R7-S8 (1); R17-S6 is rewritten. R4-S2 and R4-S12 are unused numbers on main and stay unused.
+
+Research: `TeacherStudentController`, `StudentRegistrationService.register` and `assignExisting`, `StudentResetLinkService`; reused `PasswordLinkService.issueMailedLink`, `queueLinkMail`, `requireDeliverable`, `MailDeliveryProperties`, DTO `MailedTo`; test base `accounts/support/SmtpModeTest`.
+
+## Why
+
+Today a teacher gets the set-password and reset link of every student in the HTTP response and passes it on by hand. Anyone who holds the response holds a way into the student's account. With the mail outbox (#416) and the delivery mode (#417) the link can go straight to the student's address; the teacher never holds it.
+
+## What Changes
+
+- In `smtp` mode (`teachdash.mail.delivery`, accounts R17) `POST /api/teacher/students` mails the set-password link (template `set-password`) and answers 201 `{id, mailedTo}`, for a new student and for an existing student with no teacher and no password (a new link, which voids this teacher's older links, not an admin's). `POST /api/teacher/students/{id}/reset-link` mails the link (template `reset-password`) and answers 202 `{mailedTo}`.
+- The mail is queued in the same transaction as the link and the assignment; language by `MailLocale` of the student's native language; templates of #417 reused (`en` and `ru`). Over the per-recipient throttle: 429, nothing stored or assigned. A refused address: 422 `EMAIL_NOT_DELIVERABLE`, nothing stored.
+- `response` mode: nothing changes (201 `{id, setPasswordLink}`, 201 `{link}`, no mail).
+- 409 codes and order, the 404 for a student not assigned to the caller, the 401 of a deactivated teacher stay as they are.
+- accounts R17 drops the sentence that the student endpoints return the link in every mode (D1); accounts R7 names removal of the student as a reason a link is rejected (D11).
+- student-enrolment R4 gets the guard scenario R4-S17 from #52 (removal is atomic).
+- R1, R4, R12 and accounts R7, R17 are shortened below 500 characters.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `student-enrolment`: MODIFIED R1, R4, R12 (R1 gains S19-S27, R4 gains S17, R12 gains S10-S17).
+- `accounts`: MODIFIED R7 (gains S8), R17 (S6 rewritten).
+
+## Out of scope
+
+- The frontend (#526): production defaults to `smtp`, so until #526 merges the web UI shows no link for a student; the issue accepts it.
+- Self-service reset (#522), correcting an address (#523), the LLM client (#419).
+- Any change to the `mail` or `jobs` capability or code.
+
+## Impact
+
+- Backend: `enrolment/api/TeacherStudentController` (response by mode), `enrolment/domain/StudentRegistrationService`, `StudentResetLinkService` (mailed path through `PasswordLinkService.issueMailedLink` and `queueLinkMail`), `enrolment/api/dto`; the DTO `MailedTo` of #417 is reused.
+- Tests: new tests per scenario; `accounts/api/TeacherStudentLinksSmtpModeTest` changes with R17-S6.
+- No new dependency, no new external service, no migration (mail goes through the outbox of #416).
