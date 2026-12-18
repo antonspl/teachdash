@@ -15,6 +15,7 @@ import ru from '../i18n/ru.json'
 import buttonStyles from '../ui/Button.module.css'
 import { setWide } from '../test-viewport'
 import { waitForFocus } from '../test-focus'
+import { fewTimeZones as pickFewTimeZones } from '../test-timezones'
 
 // jsdom has no layout: the menu's placement would find its opener off screen. Placement
 // is checked in the browser (e2e/rail.spec.ts).
@@ -29,8 +30,12 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 })
 
+let zoneList: ReturnType<typeof vi.spyOn> | undefined
+
 afterEach(() => {
   cleanup()
+  zoneList?.mockRestore()
+  zoneList = undefined
   fetchMock.mockReset()
   vi.unstubAllGlobals()
 })
@@ -483,6 +488,10 @@ test('[web-profile/R2-S8] A second press while saving sends nothing', async () =
   expect(busy.getAttribute('aria-busy')).toBe('true')
 })
 
+function fewTimeZones() {
+  zoneList = pickFewTimeZones()
+}
+
 function languageSelect() {
   return screen.getByLabelText(en.profile.nativeLanguage) as HTMLSelectElement
 }
@@ -518,6 +527,7 @@ function teacherWithStoredLanguage(stored: string) {
 
 test('[web-profile/R2-S9] A teacher changes the native language', async () => {
   // given
+  fewTimeZones()
   teacherWithStoredLanguage('ru')
   const view = open()
   await screen.findByRole('option', { name: 'German' })
@@ -580,6 +590,7 @@ test('[web-profile/R2-S10] Students and admins have no language select', async (
 
 test('[web-profile/R2-S11] A language the backend rejects', async () => {
   // given
+  fewTimeZones()
   teacherWithSave(() =>
     Promise.resolve(
       problem(400, 'VALIDATION_FAILED', [
@@ -610,6 +621,7 @@ test('[web-profile/R2-S11] A language the backend rejects', async () => {
 
 test('[web-profile/R2-S12] The language list does not load', async () => {
   // given
+  fewTimeZones()
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     if (url === '/api/languages') {
       return Promise.reject(new TypeError('Failed to fetch'))
@@ -639,6 +651,7 @@ test('[web-profile/R2-S12] The language list does not load', async () => {
 
 test('[web-profile/R2-S13] Try again loads the list', async () => {
   // given
+  fewTimeZones()
   let listCalls = 0
   fetchMock.mockImplementation((url: string) => {
     if (url === '/api/languages') {
@@ -671,6 +684,7 @@ test('[web-profile/R2-S13] Try again loads the list', async () => {
 
 test('[web-profile/R2-S14] A language with no name shows its code', async () => {
   // given
+  fewTimeZones()
   expect('sv' in en.languages).toBe(false)
   fetchMock.mockImplementation((url: string) => {
     if (url === '/api/languages') {
@@ -690,6 +704,7 @@ test('[web-profile/R2-S14] A language with no name shows its code', async () => 
 
 test('[web-profile/R2-S15] The current-user state gets the new language', async () => {
   // given
+  fewTimeZones()
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     if (url === '/api/languages') {
       return languagesResponse()
@@ -1409,6 +1424,7 @@ test('[web-client/R17-S4] The profile form keeps its message for an unknown code
 
 test('A teacher without a stored language gets a translated message, not a native bubble', async () => {
   // given a teacher the backend returns with no native language
+  fewTimeZones()
   fetchMock.mockImplementation((url: string) => {
     if (url === '/api/languages') {
       return languagesResponse()
