@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.teachdash.lessons.domain.Lesson;
+import com.teachdash.lessons.domain.LessonWithCounts;
 
 public record LessonListItemResponse(
 		UUID id,
@@ -14,15 +15,15 @@ public record LessonListItemResponse(
 		int partCount,
 		int itemCount) {
 
-	// STUB: the counts are always 0 until pass 2 reads them from the database
-	public static LessonListItemResponse from(Lesson lesson) {
+	public static LessonListItemResponse from(LessonWithCounts row) {
+		Lesson lesson = row.lesson();
 		return new LessonListItemResponse(
 				lesson.id(),
 				lesson.title(),
 				lesson.position(),
 				lesson.createdAt(),
 				lesson.updatedAt(),
-				0,
-				0);
+				row.partCount(),
+				row.itemCount());
 	}
 }
