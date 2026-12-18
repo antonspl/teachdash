@@ -92,16 +92,17 @@ public class PasswordLinkService {
 	}
 
 	/**
-	 * Issues a link of the purpose and queues it by mail in the caller's transaction; the link is not
-	 * returned. A throttled address (429) rolls back the caller's whole transaction.
+	 * Issues a link of the purpose and queues it by mail in the caller's transaction; returns the
+	 * user the mail went to, not the link. A throttled address (429) rolls back the caller's whole transaction.
 	 */
 	@Transactional
-	public void issueMailedLink(UUID userId, UUID issuerId, TokenPurpose purpose) {
+	public User issueMailedLink(UUID userId, UUID issuerId, TokenPurpose purpose) {
 		String link = purpose == TokenPurpose.RESET_PASSWORD
 				? issueResetLink(userId, issuerId)
 				: issueSetPasswordLink(userId, issuerId);
 		User user = users.findById(userId).orElseThrow(() -> ApiException.notFound());
 		queueLinkMail(user.getEmail(), user.getNativeLanguage(), purpose, link);
+		return user;
 	}
 
 	/** Refuses with 422 an address the mail queue cannot take; the caller's transaction rolls back what it stored. */
