@@ -555,6 +555,17 @@ test('[web-content-items/R10-S9] A field that gets the focus back with the windo
     act(() => text.blur())
     act(() => text.focus())
     expect(scroll).toHaveBeenCalledTimes(1)
+
+    // a press on the field after the window came back is not the window returning: it scrolls
+    scroll.mockClear()
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+      text.blur()
+    })
+    fireEvent.pointerDown(text)
+    fireEvent.pointerUp(text)
+    act(() => text.focus())
+    expect(scroll).toHaveBeenCalledTimes(1)
   } finally {
     Element.prototype.scrollIntoView = original
   }
