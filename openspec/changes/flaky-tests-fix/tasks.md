@@ -1,6 +1,17 @@
 # Tasks
 
-`skip_specs: true`: there is no Red step and no tests gate. Each task says how it is proven. Order: most frequent failures first (decision 7). Tasks marked backend go to the `implementer`, tasks marked frontend to the `frontend-implementer`. Counts go to the file for `scripts/flow/pr-block proofs`. Every changed existing test is read by a fresh `reviewer` (task 9.2).
+`skip_specs: true`: there is no Red step and no tests gate. Each task says how it is proven. Order: most frequent failures first (decision 7). Tasks marked backend go to the `implementer`, tasks marked frontend to the `frontend-implementer`. Counts go to the file for `scripts/flow/pr-block proofs`. Every changed existing test is read by a fresh `reviewer` (task 9.2). Group 10 (review findings of PR #769) goes first, before group 1; its number stays 10 so existing numbers hold.
+
+## 10. Review findings of PR #769 (goes first; commits prefixed `flaky-tests-fix: review of #769:`)
+
+Source: `.agents/reports/flaky-tests-fix/review-769.md` (verbatim). Each finding is first verified against the code; a wrong one is not fixed.
+
+- [ ] 10.1 (backend) F5 and F6: `SseStream.readThroughComments` drains what is queued first, then reads three more comments; every "nothing came" window has a floor of at least 1 s of real time; `readQuiet` fails when the three comments did not arrive in time; no assertion weaker. Proof: a demo that the old read misses a wrong event queued behind buffered keepalives (fails before, caught after); the live test classes 20 times; the CI `Test` step time before and after, in Proofs.
+- [ ] 10.2 (backend) F7: `JobPollerGuardTest` "Shutdown does not interrupt a running handler" waits on a latch or the thread state before `assertNull`, and asserts `!shutdown.isAlive()` after the join. Proof: the class 20 times; a mutation (shutdown interrupts the handler) makes it fail.
+- [ ] 10.3 (script) F4: `scripts/flow/main-red` searches by a fixed term or label and matches the exact title in `jq`; a case in `scripts/flow/test` with a test name holding search syntax (a leading `-`, quotes, a colon). Proof: the case fails before the fix and passes after; `scripts/flow/test` green.
+- [ ] 10.4 (frontend) F1 and F2: `EditorPane.tsx` `keepFieldClear` does not scroll on a pointer-down focus (a pressing ref as in ItemPicker, or scroll only for keyboard and script focus); `ItemPicker.tsx` `pressingPanel` is cleared on a document-level `pointerup`/`pointercancel` (or pointer capture). Vitest for each. Proof: each Vitest fails before and passes after; the touched test files 20 times; the related phone e2e `--repeat-each=10` on phone-chrome and phone-safari.
+- [ ] 10.5 (frontend) F3: the "no scroll when the window gets focus back" guard records the field on window `blur` or `visibilitychange` instead of reading `document.hasFocus()` inside the blur handler; Vitest; checked in real WebKit and Chromium with Playwright on the phone projects; a real device is not available, so the "Live check" block lists it for the engineer. Proof: Vitest fails before and passes after; the Playwright check result.
+- [ ] 10.6 Each finding gets "confirmed" or "not a defect, because ... (file:line)" in Proofs; the `code-gate-reviewer` is given `review-769.md` and confirms each of the 7 closed.
 
 ## 1. Backend G1: echo checks (backend)
 
