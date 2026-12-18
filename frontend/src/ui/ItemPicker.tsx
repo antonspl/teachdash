@@ -305,6 +305,20 @@ export function ItemPicker({
     if (open && !latest.current.busy) closeToTrigger()
   })
 
+  // A press that is released or cancelled outside the picker (dragged out) ends here too.
+  useEffect(() => {
+    function release() {
+      pressingTrigger.current = false
+      pressingPanel.current = false
+    }
+    document.addEventListener('pointerup', release, true)
+    document.addEventListener('pointercancel', release, true)
+    return () => {
+      document.removeEventListener('pointerup', release, true)
+      document.removeEventListener('pointercancel', release, true)
+    }
+  }, [])
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     pressingTrigger.current = false
     pressingPanel.current = false
