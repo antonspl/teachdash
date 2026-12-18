@@ -866,6 +866,8 @@ test('[web-content-items/R2-S23] Focus that returns to the panel scrolls "Add it
   const second = entries()[1]
 
   // a press inside the panel focuses the entry on pointerdown: no scroll before the click
+  // (the focus was outside the panel before the press, as after a tap on the banner text)
+  act(() => (document.activeElement as HTMLElement).blur())
   fireEvent.pointerDown(second)
   act(() => second.focus())
   expect(scroll).not.toHaveBeenCalled()

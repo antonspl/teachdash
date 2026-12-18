@@ -618,11 +618,23 @@ export function EditorPane({
   const types = use(ItemTypesContext)
   const entry =
     view.kind === 'item' ? entryFor(view.item.type, types) : undefined
+  // The field that lost the focus because the window or the tab did: when it gets the focus
+  // back the page stays where the teacher left it.
+  const lostWithWindow = useRef<EventTarget | null>(null)
+  function onFieldBlur(event: FocusEvent<HTMLElement>) {
+    lostWithWindow.current = document.hasFocus() ? null : event.target
+  }
+  function onFieldFocus(event: FocusEvent<HTMLElement>) {
+    const returning = lostWithWindow.current === event.target
+    lostWithWindow.current = null
+    if (!returning) keepFieldClear(event)
+  }
   return (
     <section
       aria-label={t('items.editor.label')}
       className={phone ? styles.view : styles.pane}
-      onFocus={phone ? keepFieldClear : undefined}
+      onFocus={phone ? onFieldFocus : undefined}
+      onBlur={phone ? onFieldBlur : undefined}
     >
       {view.kind === 'prompt' ? (
         <p className={styles.muted}>{t('items.editor.empty')}</p>
