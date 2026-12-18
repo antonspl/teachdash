@@ -28,6 +28,7 @@ import {
   type PayloadErrors,
 } from '../items/registry'
 import { theoryEntry } from '../items/theory/entry'
+import { waitForFocus } from '../test-focus'
 
 // jsdom has no layout: the profile menu's placement would find its opener off screen and close
 // it at once (as in frame.test.tsx); R17-S5 opens that menu.
@@ -398,7 +399,7 @@ test('[web-content-structure/R9-S5] A failed load can be retried', async () => {
     ).toBeTruthy()
     expect(within(main()).queryByRole('alert')).toBeNull()
     // focus was on "Try again", which is gone: "Add part" takes it
-    expect(document.activeElement).toBe(
+    await waitForFocus(() =>
       within(main()).getByRole('button', { name: en.parts.add }),
     )
     view.unmount()

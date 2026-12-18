@@ -51,6 +51,7 @@ import {
 import { BuilderBody, Page } from '../ui/Page'
 import { ItemPicker, useItemPicker } from '../ui/ItemPicker'
 import { ItemsBody } from '../ui/ItemRows'
+import { usePendingFocus } from './usePendingFocus'
 import { isPlainClick, useLeaveGuardRegistration } from '../ui/LeaveGuard'
 import { LiveStatus } from '../ui/LiveStatus'
 import { AddPartRow, PartHead, PartList } from '../ui/PartOutline'
@@ -284,7 +285,7 @@ function LessonView({
   // The part buttons by kind and part id, to give them focus.
   const [partButtons] = useState(() => new Map<string, HTMLButtonElement>())
   // Focus to give once the render that follows has finished.
-  const pendingFocus = useRef<() => void>(undefined)
+  const pendingFocus = usePendingFocus()
 
   // The course, the lessons and the parts load together. A 404 from any is the not-found
   // state, any other failure of the lessons or the parts is the load error, and a failure of
@@ -358,8 +359,7 @@ function LessonView({
     setRetrying(false)
     if (loaded && hadFocus) {
       // The retry button is gone; "Add part" (or the h1 until it exists) takes the focus.
-      pendingFocus.current = () =>
-        (addButton.current ?? heading.current)?.focus()
+      pendingFocus.set(() => (addButton.current ?? heading.current)?.focus())
     }
   }
 
@@ -373,7 +373,7 @@ function LessonView({
     acted.current = true
     loadSeq.current++
     partsSeq.current++
-    pendingFocus.current = () => heading.current?.focus()
+    pendingFocus.set(() => heading.current?.focus())
     setCreating(undefined)
     setRenaming(undefined)
     setDeleting(undefined)
@@ -418,7 +418,7 @@ function LessonView({
     // A 404: the part may be gone, so the parts list is requested again (R1-S38).
     const loaded = await items.retry(partId, () => reloadPartsFor(partId))
     if (!mounted.current || !loaded || !hadFocus) return
-    pendingFocus.current = () => addItems.get(partId)?.focus()
+    pendingFocus.set(() => addItems.get(partId)?.focus())
     setSettled((count) => count + 1)
   }
 
@@ -432,7 +432,7 @@ function LessonView({
     if (!mounted.current) return
     setListRetrying(false)
     if (hadFocus && Array.isArray(result)) {
-      pendingFocus.current = () => addButton.current?.focus()
+      pendingFocus.set(() => addButton.current?.focus())
       setSettled((count) => count + 1)
     }
   }
@@ -441,8 +441,9 @@ function LessonView({
   function focusAfterGone(list: Part[], goneId: string) {
     const index = list.findIndex((part) => part.id === goneId)
     const neighbour = list[index + 1] ?? list[index - 1]
-    pendingFocus.current = () =>
-      ((neighbour && heads.get(neighbour.id)) || addButton.current)?.focus()
+    pendingFocus.set(() =>
+      ((neighbour && heads.get(neighbour.id)) || addButton.current)?.focus(),
+    )
   }
 
   // Removes a part that the backend no longer has and says so; the caller reloads the list.
@@ -619,13 +620,13 @@ function LessonView({
     if (!partGone) {
       // The pressed button, else the other one when the move disabled it.
       const other = direction === 'up' ? 'down' : 'up'
-      pendingFocus.current = () => {
+      pendingFocus.set(() => {
         const pressed = partButton(direction, part.id)
         ;(pressed && !pressed.disabled
           ? pressed
           : (partButton(other, part.id) ?? addButton.current)
         )?.focus()
-      }
+      })
     }
     setSettled((count) => count + 1)
   }
@@ -976,12 +977,12 @@ function LessonView({
           const reloaded = await reloading
           if (focusedRow && mounted.current) {
             // Once the list is shown: the row that went took the focus with it.
-            pendingFocus.current = () => {
+            pendingFocus.set(() => {
               const now = document.activeElement
               if (focusedRow.isConnected) return
               if (now !== null && now !== document.body) return
               deleteFocus.current = { partId: kept.partId, neighbour }
-            }
+            })
             setSettled((count) => count + 1)
           }
           if (reloaded === 'notFound' && mounted.current) {
@@ -1023,7 +1024,7 @@ function LessonView({
     const loaded = items.of(partId)
     if (loaded?.status === 'ready' && loaded.items.length >= ITEM_LIMIT) {
       pickers.fail(messageForCode('ITEM_LIMIT_REACHED'))
-      pendingFocus.current = () => entry.focus()
+      pendingFocus.set(() => entry.focus())
       setSettled((count) => count + 1)
       return
     }
@@ -1120,7 +1121,7 @@ function LessonView({
           ? messageForCode(failure.code)
           : t('errors.generic'),
       )
-      pendingFocus.current = () => entry.focus()
+      pendingFocus.set(() => entry.focus())
       setSettled((count) => count + 1)
       return
     }
@@ -1236,7 +1237,7 @@ function LessonView({
       )
     }
     const other = direction === 'up' ? 'down' : 'up'
-    pendingFocus.current = () => {
+    pendingFocus.set(() => {
       const active = document.activeElement
       if (
         active &&
@@ -1251,7 +1252,7 @@ function LessonView({
       const target =
         pressed && !pressed.disabled ? pressed : headButtons.get(other)
       ;(target ?? editorHeading.current)?.focus()
-    }
+    })
     setSettled((count) => count + 1)
   }
 
@@ -1641,7 +1642,7 @@ function LessonView({
     if (!draft?.unsaved) return
     ask(() => {
       dropDraft(draft)
-      pendingFocus.current = () => editorFallback.current?.focus()
+      pendingFocus.set(() => editorFallback.current?.focus())
     }, opener)
   }
 
@@ -1717,12 +1718,12 @@ function LessonView({
     if (saveRun.current === run) saveRun.current = undefined
     // The gone state puts focus on "Close item" itself.
     if (!mounted.current || shown === 'gone') return
-    pendingFocus.current = () => {
+    pendingFocus.set(() => {
       const active = document.activeElement
       if (active === null || active === document.body || active === started) {
         saveAgain.current?.focus()
       }
-    }
+    })
     setSettled((count) => count + 1)
   }
 
@@ -1734,7 +1735,7 @@ function LessonView({
     if (!draft || items.busy() || conflict?.itemId !== draft.itemId) return
     const proceed = () => {
       dropDraft(draft)
-      pendingFocus.current = () => editorFallback.current?.focus()
+      pendingFocus.set(() => editorFallback.current?.focus())
     }
     // Nothing typed differs from the saved version: nothing is lost, so nothing is asked.
     if (!draft.unsaved) {
@@ -1798,13 +1799,13 @@ function LessonView({
     setGoneItem({ itemId, partId, shown, close, neighbour })
     setSaveErrors(undefined)
     endConflict()
-    pendingFocus.current = () => {
+    pendingFocus.set(() => {
       if (document.activeElement?.closest('dialog[open]')) return
       // From an effect (a part found gone by a rename or a move) the banner is not rendered
       // yet: it takes the focus as it appears. A row gone (an own delete) waits for nothing.
       if (closeItem.current) closeItem.current.focus()
       else if (close === 'part') closeWaiting.current = true
-    }
+    })
     setSettled((count) => count + 1)
   }
 
@@ -2166,10 +2167,7 @@ function LessonView({
   })
 
   // Focus that waits for the render of the state it follows.
-  useEffect(() => {
-    pendingFocus.current?.()
-    pendingFocus.current = undefined
-  })
+  useEffect(() => pendingFocus.run())
 
   // Focus after an item delete: on a phone it waits for the outline, which the replaced
   // address brings back. The row is the next, else the previous, else "Add item".
@@ -2232,10 +2230,10 @@ function LessonView({
 
   function closeDrawer(then?: () => void) {
     setDrawerOpen(false)
-    pendingFocus.current = () => {
+    pendingFocus.set(() => {
       showButton.current?.focus({ preventScroll: true })
       then?.()
-    }
+    })
   }
 
   function openLesson(id: string, partId?: string) {
@@ -2287,14 +2285,14 @@ function LessonView({
   // named target once the dialog is gone, never <body>: the in-place "Add lesson", else "Show
   // lessons", else, below 64rem, the h1 (R20-S10, R20-S26, R20-S28).
   function closeLessonCreate(opener: HTMLElement) {
-    pendingFocus.current = () => {
+    pendingFocus.set(() => {
       if (opener.isConnected) return
       ;(
         addLessonButton.current ??
         showButton.current ??
         heading.current
       )?.focus()
-    }
+    })
     lessonDialog.current = undefined
     setCreatingLesson(undefined)
   }
@@ -2323,9 +2321,9 @@ function LessonView({
   // left under the dialog (the width dropped below 64rem into the phone editor view) the h1
   // takes it once the dialog is gone, never <body> (R20-S27).
   function closeLessonRename(opener: HTMLElement) {
-    pendingFocus.current = () => {
+    pendingFocus.set(() => {
       if (!opener.isConnected) heading.current?.focus()
-    }
+    })
     lessonDialog.current = undefined
     setRenamingLesson(undefined)
   }
@@ -2389,7 +2387,7 @@ function LessonView({
             ? undefined
             : () => {
                 setHidden(true)
-                pendingFocus.current = () => showButton.current?.focus()
+                pendingFocus.set(() => showButton.current?.focus())
               }
         }
         hideRef={hideButton}
@@ -2458,8 +2456,9 @@ function LessonView({
                 if (inPlace) {
                   setHidden(false)
                   // The current link is absent while the lessons load or after they failed.
-                  pendingFocus.current = () =>
-                    (currentLink.current ?? hideButton.current)?.focus()
+                  pendingFocus.set(() =>
+                    (currentLink.current ?? hideButton.current)?.focus(),
+                  )
                 } else {
                   setDrawerAnnouncement('')
                   setDrawerOpen(true)
