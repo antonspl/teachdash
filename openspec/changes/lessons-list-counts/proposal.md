@@ -9,7 +9,7 @@ The lesson builder loads parts and items only for the open lesson, so the lesson
 - `GET /api/teacher/courses/{courseId}/lessons` returns two more fields per lesson: `partCount` (the number of parts of the lesson) and `itemCount` (the number of items across all its parts). A lesson with no parts has 0 and 0.
 - The counts come from one query for the whole list, not one per lesson.
 - A new response type for the list carries the five existing fields and the two counts. The create, copy, rename and move responses do not change.
-- No change to access rules: the list stays scoped to the caller's own course and lessons, and a parts or items row of another teacher is never counted.
+- No change to access rules: the list stays scoped to the caller's own course and lessons, and the counts follow the lesson's own parts and items.
 - No Flyway migration (see design.md).
 
 ## Capabilities
