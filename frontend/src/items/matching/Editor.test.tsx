@@ -489,6 +489,10 @@ test.each([
     expect(counter().closest('[aria-live], [role="status"]')).toBeNull()
     expect(writes()).toEqual([])
   },
+  // 23 rows are added one click at a time, each a render of the whole list and several
+  // accessible-name lookups: 5.1 to 5.8 s here under a machine load of 30 or more (10 cores),
+  // over the 5 s default.
+  30_000,
 )
 
 test('[web-item-matching/R1-S5] Typing emits the pairs as typed, mounting emits nothing', async () => {

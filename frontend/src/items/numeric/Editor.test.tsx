@@ -530,7 +530,10 @@ test.each([{ ui: 'en' as const }, { ui: 'ru' as const }])(
     expect(addQuestion().disabled).toBe(false)
     expect(questionCounter().textContent).toBe(counter(24))
     expect(questionCounter().className).toContain('counter')
-  },
+  }, // 24 rows are added one click at a time, each a render of the whole list and several
+  // accessible-name lookups: 5.3 to 7.0 s here under a machine load of 30 or more (10 cores),
+  // over the 5 s default.
+  30_000,
 )
 
 test('[web-item-numeric/R1-S5] Typing emits the questions as typed with trimmed numbers and a blank unit left out, mounting emits nothing', async () => {

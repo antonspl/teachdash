@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { jsonEqual } from '../../pages/useItemDraft'
 import { Button } from '../../ui/Button'
@@ -98,6 +105,16 @@ export function MatchingEditor({
     focusNext.current = null
     controls.current.get(`${target.part}:${target.id}`)?.focus()
   })
+  // Add focuses its new row in the commit that renders it: a passive effect can run after a
+  // later flush has moved the page on (the Remove and Move focus stays passive, a closing
+  // dialog hands focus back first).
+  const focusAdded = useRef<{ id: number; part: Part } | null>(null)
+  useLayoutEffect(() => {
+    const target = focusAdded.current
+    if (target === null) return
+    focusAdded.current = null
+    controls.current.get(`${target.part}:${target.id}`)?.focus()
+  })
 
   // Built once per set of errors (and UI language); a later edit changes nothing (R2-S8). A
   // code with no message of its own and none of `fieldErrors` shows nothing.
@@ -154,7 +171,8 @@ export function MatchingEditor({
 
   function add() {
     const row = { id: newId(), left: '', right: '' }
-    change([...rows, row], { id: row.id, part: 'left' })
+    focusAdded.current = { id: row.id, part: 'left' }
+    change([...rows, row])
   }
 
   function remove(index: number) {

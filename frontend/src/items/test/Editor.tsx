@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { jsonEqual } from '../../pages/useItemDraft'
 import { Button } from '../../ui/Button'
@@ -171,6 +178,16 @@ export function TestEditor({
     focusNext.current = null
     controls.current.get(target)?.focus()
   })
+  // Add focuses its new row in the commit that renders it: a passive effect can run after a
+  // later flush has moved the page on (the Remove and Move focus stays passive, a closing
+  // dialog hands focus back first).
+  const focusAdded = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const target = focusAdded.current
+    if (target === null) return
+    focusAdded.current = null
+    controls.current.get(target)?.focus()
+  })
   // Where the focus goes when the "Remove question" dialog closes over an opener that is gone or
   // disabled (a resync shrank the list): the first question's text.
   const listRef = useRef<HTMLOListElement>(null)
@@ -274,7 +291,8 @@ export function TestEditor({
       multiple: false,
       options: [blankOption(), blankOption()],
     }
-    change([...rows, question], key('text', question.id))
+    focusAdded.current = key('text', question.id)
+    change([...rows, question])
   }
 
   function confirmRemove(id: number) {
@@ -342,11 +360,11 @@ export function TestEditor({
   function addOption(question: Question) {
     clearNotice(question.id)
     const option = blankOption()
-    editQuestion(
-      question.id,
-      (each) => ({ ...each, options: [...each.options, option] }),
-      key('opt', option.id),
-    )
+    focusAdded.current = key('opt', option.id)
+    editQuestion(question.id, (each) => ({
+      ...each,
+      options: [...each.options, option],
+    }))
   }
 
   function removeOption(question: Question, index: number) {
