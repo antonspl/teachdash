@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: R15 A student's own submit or restart is announced to the student's own streams after commit
-A student's own submit (R5) and restart of an item or a lesson (`answers` R15) SHALL, after commit, send `answer-updated` `{itemId}` (ids only) to every open stream of that student on the session, the calling tab included, one per stored or deleted answer, in any order, only when the student takes part in an active session on that lesson (as R5). Other students and teachers get none. A refused or rolled-back call, a restart that deletes nothing and a student with no session send nothing.
+A student's own submit (R5) and restart of an item or a lesson (`answers` R15) SHALL, after commit, send `answer-updated` `{itemId}` (ids only) to every open stream of that student on the active session of the lesson, the calling tab included, one per stored or deleted answer. Other students and every teacher get no `answer-updated`. A refused or rolled-back call, a restart that deletes nothing and a student with no session send nothing.
 
 #### Scenario: live-lesson/R15-S1 A submit reaches every tab of the student and nobody else
 - **GIVEN** an active session of teacher A on the lesson "Past simple" with the students "Anna" and "Boris", two open streams of "Anna", one of "Boris" and one of teacher A, and a gap-fill item "I ___ to school yesterday."
@@ -19,8 +19,8 @@ A student's own submit (R5) and restart of an item or a lesson (`answers` R15) S
 - **THEN** her stream receives exactly two `answer-updated`, one for each deleted answer, none for the unanswered item and none for the locked one that was kept, and the whole text of the events contains neither "Анна Иванова" nor "родительный"
 
 #### Scenario: live-lesson/R15-S4 A rejected, rolled-back or empty call sends nothing
-- **GIVEN** an active session of teacher A with the student "Anna", an open stream of hers, an item locked by homework that she has answered, an unanswered item, and a second answered item
-- **WHEN** "Anna" restarts the locked item, restarts an unknown item, submits an invalid body, restarts the unanswered item and the restart of the second item runs inside a transaction that is rolled back after it returned
+- **GIVEN** an active session of teacher A with the student "Anna", an open stream of hers, a text item that is answered, a text item locked by homework that she has answered, and an unanswered text item
+- **WHEN** "Anna" restarts the locked item, restarts an unknown item, submits an invalid body to the answered text item through the `answers` R2 submit, restarts the unanswered item and the restart of the answered text item runs inside a transaction that is rolled back after it returned
 - **THEN** the responses are 409 `HOMEWORK_LOCKED`, 404 `NOT_FOUND`, 400 `VALIDATION_FAILED` and 204, the rolled-back restart leaves the answer stored, and her stream receives no `answer-updated`, only keepalive comments
 
 #### Scenario: live-lesson/R15-S5 A student with no active session on the lesson gets nothing
@@ -36,12 +36,12 @@ A student's own submit (R5) and restart of an item or a lesson (`answers` R15) S
 ## MODIFIED Requirements
 
 ### Requirement: R5 A saved answer is announced to the teacher's streams after commit
-`AnswerService.submit` SHALL, after its transaction commits, send `answer-saved` `{studentId, itemId}` to every open stream of the owning teacher on the session, only when the student takes part in an active session on that lesson. A student's stream never gets `answer-saved` (it gets `answer-updated`, R15), a rejected or rolled-back submit sends nothing, and the event holds ids only, no answer text, name or result.
+`AnswerService.submit` SHALL, after its transaction commits, send `answer-saved` `{studentId, itemId}` to every open stream of the owning teacher on the session, only when the student takes part in an active session on that lesson. A student's stream never gets `answer-saved` (it gets `answer-updated`, `live-lesson` R15), a rejected or rolled-back submit sends nothing, and the event holds ids only, no answer text, name or result.
 
 #### Scenario: live-lesson/R5-S1 A participant's saved answer reaches the teacher after commit
 - **GIVEN** an active session of teacher A on the lesson "Past simple" with the students "Anna" and "Boris", open streams of teacher A, "Anna" and "Boris", and a gap-fill item "I ___ to school yesterday."
 - **WHEN** "Anna" submits the answer "went" to the item
-- **THEN** the teacher's stream receives `answer-saved` whose data is exactly `studentId` of "Anna" and `itemId`; when it arrives the stored answer is already readable by teacher A through `answers` R9; the streams of "Anna" receive `answer-updated` (R15) and no `answer-saved`, and the stream of "Boris" receives nothing
+- **THEN** the teacher's stream receives `answer-saved` whose data is exactly `studentId` of "Anna" and `itemId`; when it arrives the stored answer is already readable by teacher A through `answers` R9; the streams of "Anna" receive `answer-updated` (`live-lesson` R15) and no `answer-saved`, and the stream of "Boris" receives nothing
 
 #### Scenario: live-lesson/R5-S2 Every tab of the owning teacher gets it and no other teacher does
 - **GIVEN** an active session of teacher A with the student "Anna" and two open teacher streams of teacher A, and teacher B with an active session on another course with an open stream
@@ -79,7 +79,7 @@ A student's restart (`answers` R15) and a teacher's reset (`answers` R16) of an 
 #### Scenario: live-lesson/R11-S1 A student's restart of an item reaches the teacher
 - **GIVEN** an active session of teacher A on the lesson "Past simple" with the students "Anna" and "Boris", open streams of teacher A, "Anna" and "Boris", and a gap-fill item "I ___ to school yesterday." that "Anna" has answered
 - **WHEN** "Anna" restarts the item through `answers` R15
-- **THEN** the teacher's stream receives one `answer-saved` whose data is exactly `studentId` of "Anna" and `itemId`; when it arrives the answer is already gone; the streams of "Anna" receive `answer-updated` (R15) and no `answer-saved`, and the stream of "Boris" receives nothing
+- **THEN** the teacher's stream receives one `answer-saved` whose data is exactly `studentId` of "Anna" and `itemId`; when it arrives the answer is already gone; the streams of "Anna" receive `answer-updated` (`live-lesson` R15) and no `answer-saved`, and the stream of "Boris" receives nothing
 
 #### Scenario: live-lesson/R11-S2 A student's restart of a lesson sends one event per deleted answer, with Cyrillic data
 - **GIVEN** an active session of teacher "Мария Петрова" on the lesson "Падежи и склонения" with the student "Анна Иванова", an open teacher stream, three text items of which "Анна Иванова" answered two with "родительный" and "дательный", the third unanswered, and a fourth answered item locked by homework
