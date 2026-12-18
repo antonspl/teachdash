@@ -175,7 +175,7 @@ class TeacherResetLinkSmtpModeTest extends SmtpModeTest {
 		worker.runDue();
 
 		// then the response is 429 with code RATE_LIMITED and a Retry-After header
-		assertRateLimitedWithRetryAfter(response);
+		assertMailThrottled(response);
 		// and no new link is stored
 		assertEquals(1, tokenCount(student));
 		// and no mail is sent
