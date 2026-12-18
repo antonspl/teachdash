@@ -52,3 +52,9 @@ This is a tooling change with `skip_specs: true`. The spec gate covers the propo
   Result: split done in b63b08ff, both parts on different forks; CI `Test` 377, 289, 340 s (median 340 s) and dispatch 294 s, against 312, 311, 301 s (median 311 s) before, no measurable gain; cause of the 6 failures not found in 36 local runs. Left unticked.
 - [x] 8.6 Proof on CI: a `workflow_dispatch` run of `ci` on this branch with all three e2e jobs and `ci-ok` green, and the PR's own run green; then comment on #771, #772 and #694 (if its cause is fixed) with `scripts/flow/issue-comment`. The issues are not closed by this PR.
   Result: dispatch 50197669841 all jobs and `ci-ok` success after a rerun of a flaky phone-safari job; PR run green; comments posted on #771, #772, #694.
+
+## 9. Slow tag (fallback D-h, built after the archive)
+
+- [x] 9.1 Tag the live SSE API tests `@Tag("slow")` (on `LiveEventApiTest`), add the task `prTest` (same configuration as `test`, excludes `slow`), and run `prTest` on a PR and the full `test` on `main` and `workflow_dispatch` in the `Test` step.
+- [x] 9.2 Move `spotlessCheck` to the job `format`, a need of `ci-ok` and `main-red`.
+- [x] 9.3 Texts: `CONTRIBUTING.md`, `openspec/workflow.md`, `implementer.md` with `frontend-implementer.md`, `code-gate-reviewer.md`, `orchestrator.md`: a PR does not run the slow backend tests; run them locally for a change under `com.teachdash.live`.
