@@ -24,6 +24,13 @@
 - [x] 4.1 `openspec validate mail-links-students --strict` passes (every MODIFIED body below 500 characters)
 - [x] 4.2 `scripts/check-scenario-coverage.sh` passes; every scenario ID has a test
 
+## 5. Final-review fixes
+
+- [ ] 5.1 Write the tests for R16-S1 to R16-S7 (backend, an own test class extending `accounts/support/SmtpModeTest`, a small budget such as 2 set by test properties); verify each fails at its THEN step, except the guards (S4 other callers, S5 refused calls, S6 `response` mode, S7 no log data) that may pass at pass 1: report them
+- [ ] 5.2 Add the per-teacher limiter in `enrolment/domain` (design D10) and call it in `StudentRegistrationService` (mailed register and assign path) and `StudentResetLinkService.issueMailedResetLink`; add the properties to `application.properties` and `application-test.properties`; verify R16-S1 to S7 pass
+- [ ] 5.3 Client fix (design D11): `frontend/src/api/teacherStudents.ts` and the students page accept `{mailedTo}` without a link (no error, no link block); a body with neither still fails; Vitest tests for both answers and for the neither case; no new UI or string
+- [ ] 5.4 Run `./gradlew cleanTest test`, `scripts/check-scenario-coverage.sh` and the frontend lint, typecheck and Vitest; verify all are green
+
 ## Workflow follow-up
 
 - Code review gate: a reviewer approves the code in the PR.
