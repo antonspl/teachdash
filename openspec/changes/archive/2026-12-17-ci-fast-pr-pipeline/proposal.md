@@ -31,7 +31,7 @@ Review round (after the archive):
 
 - Engineer, verbatim: "сделай правки в 769ю". The review fixes land in this PR (the tasks of group 11).
 - Engineer, verbatim: "ускорь бекенд как-нибудь до <5 минут, либо вынеси в только в мейн часть тестов". Decided by the main agent on the engineer's delegation: both levers, the `slow` tag with `prTest`, the `format` job, and backend shards.
-- Measurements showed the same work varies 1.4 times by runner (`Test` 238 s on a fast runner, 353 s on a slow one), which is why the backend job is sharded in two.
+- Measurements showed the same work varies 1.4 times by runner (`Test` 238 s on a fast runner, 353 s on a slow one), which is why the backend job is sharded (first in two, now in three, see tasks group 12).
 
 Spec critique decisions (round 1, decided by the main agent on the engineer's delegation, unattended):
 
