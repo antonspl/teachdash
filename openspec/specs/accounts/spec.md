@@ -269,13 +269,7 @@ new set-password link: returned in `response` mode (R17), else mailed (R16).
 - **THEN** the response is 204 and the existing link still sets the password
 
 ### Requirement: R7 Single-use password links
-A set-password or reset-password link SHALL let its holder set a new password once.
-A link MUST be rejected after it is used, after 7 days, or after a newer link for the same
-account is issued by an admin or by the same issuer. Otherwise links from different
-issuers stay usable side by side until one of them is used: a successful use MUST make the
-account's other unused links unusable. A successful use SHALL start a session for that account.
-A link for a deactivated account MUST be rejected with 401 `ACCOUNT_DEACTIVATED`
-and change nothing.
+A set-password or reset link SHALL let its holder set a new password once. It MUST be rejected after use, after 7 days, after a newer link for the account from an admin or the same issuer, and after the issuing teacher removes the student (student-enrolment R4). Other links of different issuers stay usable until one is used, which voids the others. A successful use SHALL start a session. A link for a deactivated account MUST be rejected with 401 `ACCOUNT_DEACTIVATED` and change nothing.
 
 #### Scenario: accounts/R7-S1 Valid link sets the password
 - **GIVEN** an unused set-password link issued 1 day ago
@@ -311,6 +305,11 @@ and change nothing.
 - **GIVEN** a student with a password, assigned to teacher A, with an unused reset link issued by an admin and a newer unused reset link issued by teacher A
 - **WHEN** the teacher's link is used with a 7-character password, the admin's link is then used to set the password "admin-password-1", and the teacher's link to set the password "teacher-password-1"
 - **THEN** the first response is 400, the admin's link response is 200, the teacher's link response is 410 with code `LINK_INVALID`, and the student logs in with "admin-password-1"
+
+#### Scenario: accounts/R7-S8 A link is rejected after its issuer removes the student
+- **GIVEN** a student without a password, assigned to teacher A, with an unused set-password link issued by teacher A
+- **WHEN** teacher A removes the student and the link is then used to set the password "new-password-1"
+- **THEN** the link response is 410 with code `LINK_INVALID`, the student has no password, and no session is started
 
 ### Requirement: R8 Admin issues password reset links
 An admin SHALL be able to issue a reset link for any active account except their own. A deactivated account MUST get 409 `TARGET_ACCOUNT_DEACTIVATED`, the admin's own 409 `OWN_ACCOUNT`, an unknown id 404 `NOT_FOUND`; none stores or voids a link. A new link SHALL void every older unused link of the account (R7). The link is returned in `response` mode (R17), else mailed (R16). A reset MUST end the old password and other sessions; a session of an older session version MUST NOT work.
@@ -776,12 +775,12 @@ In `smtp` mode (R17), creating a teacher, reactivating one with no password and 
 - **THEN** all three responses are 401 and no mail is sent
 
 ### Requirement: R17 Delivery mode and the start-up guard
-`teachdash.mail.delivery` SHALL be `smtp` (the default) or `response`. In `response` mode nothing is mailed and the three endpoints return the link as before; the teacher's own student endpoints (`/api/teachers/...`) return the link in every mode. The application MUST refuse to start with `response` when `APP_BASE_URL` starts with `https://` (case-insensitive) and with any other or a blank value. Scenarios of other requirements without a mode run in `response` mode.
+`teachdash.mail.delivery` SHALL be `smtp` (the default) or `response`. In `response` mode nothing is mailed and the endpoints that issue links (R16, student-enrolment R1 and R12) return the link as before. The application MUST refuse to start with `response` when `APP_BASE_URL` starts with `https://` (case-insensitive) and with any other or a blank value. Scenarios of other requirements without a mode run in `response` mode.
 
 #### Scenario: accounts/R17-S1 Response mode returns the links and mails nothing
-- **GIVEN** `response` mode and a logged-in admin
-- **WHEN** the admin creates a teacher, reactivates a deactivated teacher with no password and requests a reset link, and the worker runs due jobs
-- **THEN** the responses are 201 with `id` and `setPasswordLink`, 200 with `setPasswordLink` and 201 with `link`, none has `mailedTo`, and no mail is sent and no `mail.send` job exists
+- **GIVEN** `response` mode, a logged-in admin, and a logged-in teacher A with a student assigned to them
+- **WHEN** the admin creates a teacher, reactivates a deactivated teacher with no password and requests a reset link, teacher A registers a student with a new email and requests a reset link for the assigned student (student-enrolment R1, R12), and the worker runs due jobs
+- **THEN** the admin's responses are 201 with `id` and `setPasswordLink`, 200 with `setPasswordLink` and 201 with `link`, teacher A's responses are 201 with `id` and `setPasswordLink` and 201 with `link`, none has `mailedTo`, and no mail is sent and no `mail.send` job exists
 
 #### Scenario: accounts/R17-S2 The default mode is smtp
 - **GIVEN** a configuration with no `teachdash.mail.delivery` value
@@ -805,8 +804,8 @@ In `smtp` mode (R17), creating a teacher, reactivating one with no password and 
 
 #### Scenario: accounts/R17-S6 The teacher's student endpoints return the link in every mode
 - **GIVEN** `smtp` mode and a logged-in teacher
-- **WHEN** the teacher registers a student with a new email and requests a reset link for that student
-- **THEN** the responses are 201 with `setPasswordLink` and 201 with `link`, and no mail is sent
+- **WHEN** the teacher registers a student with a new email and requests a reset link for that student (student-enrolment R1, R12), and the worker runs due jobs
+- **THEN** the responses are 201 with exactly `id` and `mailedTo` and 202 with exactly `mailedTo`, neither has a link, and one set-password mail and one reset-password mail are sent to the student's address
 
 ### Requirement: R26 A failure Spring wraps or answers itself returns the coded 500
 A failure that reaches the servlet filter as a `ServletException`, and a failed write of a
