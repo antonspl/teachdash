@@ -55,9 +55,9 @@ This is a tooling change with `skip_specs: true`. The spec gate covers the propo
 
 ## 9. Slow tag (fallback D-h, built after the archive)
 
-- [x] 9.1 Tag the live SSE API tests and `MediaCleanupScheduleTest` `@Tag("slow")` (on `LiveEventApiTest` and `MediaCleanupScheduleTest`), add the task `prTest` (same configuration as `test`, excludes `slow`), and run `prTest` on a PR and the full `test` on `main` and `workflow_dispatch` in the `Test` step. Proof: PR run 50256412620 (head bd4a0ccb): all jobs green, `backend` 365 s, `Test` 353 s; PR run 50257495979 (head 51fb5e01): `backend` green in 249 s, `Test` 238 s.
+- [x] 9.1 Tag the live SSE API tests and `MediaCleanupScheduleTest` `@Tag("slow")` (on `LiveEventApiTest` and `MediaCleanupScheduleTest`), add the task `prTest` (same configuration as `test`, excludes `slow`), and run `prTest` on a PR and the full `test` on `main` and `workflow_dispatch` in the `Test` step. Proof: PR run 50256412620 (head bd4a0ccb): all jobs green, `backend` 365 s, `Test` 353 s; PR run 50257495979 (head 51fb5e01): `backend` green in 249 s, `Test` 238 s. Superseded by 12.x: the tag and `prTest` were removed.
 - [x] 9.2 Move `spotlessCheck` to the job `format`, a need of `ci-ok` and `main-red`. Proof: both PR runs above have the `format` job; the CI proof on the pushed head is in 10.5.
-- [x] 9.3 Texts: `CONTRIBUTING.md`, `openspec/workflow.md`, `implementer.md` with `frontend-implementer.md`, `code-gate-reviewer.md`, `orchestrator.md`: a PR does not run the slow backend tests; run them locally for a change under `com.teachdash.live`. Proof: the texts name the tag and `prTest`; `scripts/flow/test` 1177 passed, 0 failed on e04d5a6b.
+- [x] 9.3 Texts: `CONTRIBUTING.md`, `openspec/workflow.md`, `implementer.md` with `frontend-implementer.md`, `code-gate-reviewer.md`, `orchestrator.md`: a PR does not run the slow backend tests; run them locally for a change under `com.teachdash.live`. Proof: the texts name the tag and `prTest`; `scripts/flow/test` 1177 passed, 0 failed on e04d5a6b. Superseded by 12.x: the tag and `prTest` were removed.
 
 ## 10. Backend shards (after the archive)
 
@@ -65,7 +65,7 @@ This is a tooling change with `skip_specs: true`. The spec gate covers the propo
 - [x] 10.2 `ci.yml`: the job `backend` is a matrix of two shards, `-PtestShard=<shard>/2`, the Postgres image pulled in the background, artifact names with the shard. Proof: the matrix on CI is read in 10.5.
 - [x] 10.3 `scripts/flow/ci-watch` treats `backend (<n>)` as the backend job and "only backend failed" as "every failed job is a backend job"; cases in `scripts/flow/test` for `ci-watch`, `main-red` and `flake`. Proof: `scripts/flow/test` 1177 passed, 0 failed on e04d5a6b.
 - [x] 10.4 Texts: `CONTRIBUTING.md` and the section "Backend shards" in `design.md`. Proof: PR run 50257495979 (head 51fb5e01) had `backend` 249 s and `Test` 238 s on a fast runner, PR run 50256412620 `Test` 353 s on a slow one (1.4 times); `frontend` of the second run failed on the flaky Vitest test web-item-matching/R1-S6 (#779), not on this change.
-- [ ] 10.5 CI proof on the pushed head. Read from the runs of the pushed head and write here: `backend (1)` and `backend (2)` with the `Test` step time of each (both under 5 minutes); the `format` job green; on a `workflow_dispatch` run of the branch: the full `test` with the slow tests in both shards, the three e2e jobs (desktop Chromium, phone Chrome, phone Safari) and `ci-ok` green.
+- [ ] 10.5 CI proof on the pushed head. Read from the runs of the pushed head and write here: `backend (1)`, `backend (2)` and `backend (3)` with the `Test` step time of each (all under 5 minutes, on a pull request run and on a `workflow_dispatch` run); the `format` job green; on a `workflow_dispatch` run of the branch: the three e2e jobs (desktop Chromium, phone Chrome, phone Safari) and `ci-ok` green.
 
 ## 11. Review findings of PR #769 (after the archive)
 
@@ -80,3 +80,13 @@ Findings 1 to 7 are pasted verbatim in `.agents/reports/flaky-tests-fix/review-7
 - [x] 11.7 Finding 7: `JobPollerGuardTest` waits until the shutdown thread is blocked and asserts it finished. Proof: `JobPollerGuardTest` 20 runs of 20 green.
 
 Local proof of the review fixes: Vitest 51 of 51 twenty times; 4 of the new tests fail on the old source.
+
+## 12. Three shards, no slow tag (after the archive)
+
+Engineer's decision: "давай 3 шарда, делай в 769".
+
+- [x] 12.1 `ci.yml`: `shard: [1, 2, 3]`, `-PtestShard=<shard>/3`; every event runs `./gradlew cleanTest test` in its shard (no `prTest` branch, no `EVENT` switch); "Count tests" reads `build/test-results/test` only. Proof: `ruby -ryaml` parses the file; no `prTest` or `slow` in it.
+- [x] 12.2 `backend/build.gradle.kts`: the `prTest` task is removed, `useJUnitPlatform()` sits in the shared `Test` block. Proof: `./gradlew test -PtestShard=1/3 --tests 'com.teachdash.accounts.api.*'` passes; `./gradlew help -PtestShard=4/3` fails with the message.
+- [x] 12.3 `@Tag("slow")` and its import removed from `LiveEventApiTest` and `MediaCleanupScheduleTest`. Proof: `grep -rn 'slow' backend/src/test backend/build.gradle.kts .github/workflows/ci.yml` shows no tag or `prTest`.
+- [x] 12.4 Shard completeness and balance. Proof: `--test-dry-run` counts `test` 1962 = 619 + 639 + 704 (`-PtestShard=1/3`, `2/3`, `3/3`); summed class time of dispatch run 50264594442 per shard 211 s / 224 s / 232 s, worst 34.8 percent of 667 s, so no salt.
+- [x] 12.5 Texts: the slow-test sentences of `CONTRIBUTING.md`, `openspec/workflow.md`, `implementer.md` with `frontend-implementer.md`, `code-gate-reviewer.md` and `orchestrator.md` are removed; the e2e sentences stay. Proof: `grep -rni 'slow' ` of those files finds no backend-test remark; `scripts/flow/ci-watch` and `scripts/flow/test` need no change (the cases use `backend (<n>)`).

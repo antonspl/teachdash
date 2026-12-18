@@ -55,6 +55,7 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+	useJUnitPlatform()
 	maxParallelForks = 2
 	jvmArgs("-javaagent:${mockitoAgent.asPath}")
 	// Colima: Ryuk cannot mount the host socket path; harmless elsewhere
@@ -71,7 +72,7 @@ tasks.withType<Test>().configureEach {
 		val shardIndex = match?.groupValues?.get(1)?.toIntOrNull()
 		val shardCount = match?.groupValues?.get(2)?.toIntOrNull()
 		if (shardIndex == null || shardCount == null || shardIndex > shardCount) {
-			throw GradleException("testShard must look like <i>/<n> with 1 <= i <= n, for example 1/2; got '$shardProperty'")
+			throw GradleException("testShard must look like <i>/<n> with 1 <= i <= n, for example 1/3; got '$shardProperty'")
 		}
 		include { element ->
 			if (element.isDirectory) {
@@ -81,21 +82,6 @@ tasks.withType<Test>().configureEach {
 				Math.floorMod(topLevel.hashCode(), shardCount) + 1 == shardIndex
 			}
 		}
-	}
-}
-
-tasks.test {
-	useJUnitPlatform()
-}
-
-// A pull request runs this; tests tagged "slow" run on main only (see CONTRIBUTING.md).
-val prTest by tasks.registering(Test::class) {
-	description = "Runs the tests that are not tagged slow."
-	group = "verification"
-	testClassesDirs = sourceSets["test"].output.classesDirs
-	classpath = sourceSets["test"].runtimeClasspath
-	useJUnitPlatform {
-		excludeTags("slow")
 	}
 }
 

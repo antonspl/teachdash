@@ -19,11 +19,11 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # The suite runs on two runners, split by a hash of the class name (testShard in backend/build.gradle.kts).
+    # The suite runs on three runners, split by a hash of the class name (testShard in backend/build.gradle.kts).
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     env:
       TESTCONTAINERS_RYUK_DISABLED: "true"
     steps:
@@ -41,22 +41,16 @@ jobs:
       - name: Test
         working-directory: backend
         env:
-          EVENT: ${{ github.event_name }}
           SHARD: ${{ matrix.shard }}
         run: |
           # Pull the Postgres image of ApiTest while Gradle starts; Testcontainers pulls it anyway if this fails.
           docker pull postgres:17-alpine >/dev/null 2>&1 &
-          # A pull request leaves the tests tagged slow to main; main and manual runs run everything.
-          if [ "$EVENT" = pull_request ]; then
-            ./gradlew cleanPrTest prTest -PtestShard="$SHARD/2"
-          else
-            ./gradlew cleanTest test -PtestShard="$SHARD/2"
-          fi
+          ./gradlew cleanTest test -PtestShard="$SHARD/3"
       - name: Count tests
         run: |
           total=0
           files=0
-          for file in backend/build/test-results/test/*.xml backend/build/test-results/prTest/*.xml; do
+          for file in backend/build/test-results/test/*.xml; do
             [ -e "$file" ] || continue
             files=$((files + 1))
             count=$(grep -m1 '<testsuite ' "$file" | sed -E 's/.* tests="([0-9]+)".*/\1/')

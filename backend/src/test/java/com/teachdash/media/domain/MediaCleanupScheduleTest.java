@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.scheduling.config.CronTask;
@@ -23,7 +22,6 @@ import org.springframework.scheduling.support.SimpleTriggerContext;
 import com.teachdash.media.support.MediaCleanupTestBase;
 
 /** media-cleanup R1-S10 and R1-S12: the application is started again with other properties. */
-@Tag("slow")
 class MediaCleanupScheduleTest extends MediaCleanupTestBase {
 
 	private static final String GRACE = "teachdash.media.cleanup.grace";
