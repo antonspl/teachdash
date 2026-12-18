@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import i18next from 'i18next'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import '../i18n'
@@ -529,7 +536,6 @@ test('[web-content-items/R10-S9] A field that gets the focus back with the windo
   const scroll = vi.fn()
   const original = Element.prototype.scrollIntoView
   Element.prototype.scrollIntoView = scroll
-  const hasFocus = vi.spyOn(document, 'hasFocus')
   try {
     render(<EditorPane view={shown()} phone />)
     const text = within(pane()).getByRole('textbox', { name: /text/i })
@@ -537,10 +543,11 @@ test('[web-content-items/R10-S9] A field that gets the focus back with the windo
     expect(scroll).toHaveBeenCalledTimes(1)
     scroll.mockClear()
 
-    // the window loses the focus: the field blurs with it, then focuses again
-    hasFocus.mockReturnValue(false)
-    act(() => text.blur())
-    hasFocus.mockReturnValue(true)
+    // the window loses the focus (the field still holds it), then the field is focused again
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+      text.blur()
+    })
     act(() => text.focus())
     expect(scroll).not.toHaveBeenCalled()
 
@@ -549,7 +556,68 @@ test('[web-content-items/R10-S9] A field that gets the focus back with the windo
     act(() => text.focus())
     expect(scroll).toHaveBeenCalledTimes(1)
   } finally {
+    Element.prototype.scrollIntoView = original
+  }
+})
+
+test('[web-content-items/R10-S9] A tab that is hidden counts as the window losing the focus: the field is not scrolled when it comes back', () => {
+  const scroll = vi.fn()
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = scroll
+  const hidden = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('hidden')
+  const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  try {
+    render(<EditorPane view={shown()} phone />)
+    const text = within(pane()).getByRole('textbox', { name: /text/i })
+    act(() => text.focus())
+    scroll.mockClear()
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      text.blur()
+    })
+    act(() => text.focus())
+    expect(scroll).not.toHaveBeenCalled()
+  } finally {
+    hidden.mockRestore()
     hasFocus.mockRestore()
+    Element.prototype.scrollIntoView = original
+  }
+})
+
+test('[web-content-items/R10-S9] A field that takes the focus on a pointer press is not scrolled before the click; after the release and for a key it is', () => {
+  const scroll = vi.fn()
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = scroll
+  try {
+    const statements = item({
+      type: 'true-false',
+      payload: {
+        allowNotStated: false,
+        statements: [{ text: 'The sky is blue.', answer: 'true' }],
+      },
+    })
+    render(<EditorPane view={shown({ item: statements })} phone />)
+    const radios = within(pane()).getAllByRole('radio')
+
+    fireEvent.pointerDown(radios[0])
+    act(() => radios[0].focus())
+    expect(scroll).not.toHaveBeenCalled()
+    // released outside the pane: the press is over
+    fireEvent.pointerUp(document.body)
+
+    act(() => radios[1].focus())
+    expect(scroll).toHaveBeenCalledTimes(1)
+    scroll.mockClear()
+
+    // a cancelled press ends too
+    fireEvent.pointerDown(radios[0])
+    fireEvent.pointerCancel(document.body)
+    act(() => radios[0].focus())
+    expect(scroll).toHaveBeenCalledTimes(1)
+  } finally {
     Element.prototype.scrollIntoView = original
   }
 })

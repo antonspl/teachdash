@@ -619,22 +619,63 @@ export function EditorPane({
   const entry =
     view.kind === 'item' ? entryFor(view.item.type, types) : undefined
   // The field that lost the focus because the window or the tab did: when it gets the focus
-  // back the page stays where the teacher left it.
+  // back the page stays where the teacher left it. It is recorded when the window blurs, while
+  // the field still holds the focus: `document.hasFocus()` inside the field's own blur differs
+  // by browser.
   const lostWithWindow = useRef<EventTarget | null>(null)
-  function onFieldBlur(event: FocusEvent<HTMLElement>) {
-    lostWithWindow.current = document.hasFocus() ? null : event.target
-  }
+  const sectionRef = useRef<HTMLElement>(null)
+  // A press that is under way (down, not yet up): the focus it gives a field must not scroll
+  // the page before the click lands.
+  const pressing = useRef(false)
+  useEffect(() => {
+    if (!phone) return
+    function recordField() {
+      const active = document.activeElement
+      lostWithWindow.current =
+        active && sectionRef.current?.contains(active) ? active : null
+    }
+    function onHidden() {
+      if (document.visibilityState === 'hidden') recordField()
+    }
+    function release() {
+      pressing.current = false
+    }
+    window.addEventListener('blur', recordField)
+    document.addEventListener('visibilitychange', onHidden)
+    document.addEventListener('pointerup', release, true)
+    document.addEventListener('pointercancel', release, true)
+    return () => {
+      window.removeEventListener('blur', recordField)
+      document.removeEventListener('visibilitychange', onHidden)
+      document.removeEventListener('pointerup', release, true)
+      document.removeEventListener('pointercancel', release, true)
+    }
+  }, [phone])
   function onFieldFocus(event: FocusEvent<HTMLElement>) {
     const returning = lostWithWindow.current === event.target
     lostWithWindow.current = null
-    if (!returning) keepFieldClear(event)
+    if (!returning && !pressing.current) keepFieldClear(event)
   }
   return (
     <section
+      ref={sectionRef}
       aria-label={t('items.editor.label')}
       className={phone ? styles.view : styles.pane}
       onFocus={phone ? onFieldFocus : undefined}
-      onBlur={phone ? onFieldBlur : undefined}
+      onPointerDown={
+        phone
+          ? () => {
+              pressing.current = true
+            }
+          : undefined
+      }
+      onKeyDown={
+        phone
+          ? () => {
+              pressing.current = false
+            }
+          : undefined
+      }
     >
       {view.kind === 'prompt' ? (
         <p className={styles.muted}>{t('items.editor.empty')}</p>
