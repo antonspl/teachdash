@@ -21,6 +21,7 @@ None.
 ### Modified Capabilities
 
 - `lessons`: R2 (a teacher lists the lessons of a course) gains the two count fields. R2-S2 changes to seven properties; R2-S8 to R2-S10 are new.
+- `admin-content`: R2 (an admin lists the lessons of a course) is MODIFIED in wording only: it lists its five fields itself instead of pointing at `lessons` R2, which now has seven. Behaviour and scenarios are unchanged.
 
 ## Impact
 
@@ -37,3 +38,4 @@ Unattended run: the engineer delegated every gate and question of #656 to the ma
 3. Computing the counts (decided by the main agent on the engineer's delegation (unattended run): option easiest to undo). The counts are computed in one SQL query for the whole list, with no per-lesson queries. Access rules are unchanged. Undo: revert the query to the plain lesson select.
 4. Counted list next to the plain one (decided by the main agent on the engineer's delegation (unattended run): option easiest to undo). `LessonService.list`, `LessonRepository.findByCourse` and their admin callers (`AdminContentService.lessons`, `AdminContentService.lesson`) stay unchanged; a separate counted service method and repository method serve only the teacher list endpoint. Reason: admin responses are unaffected and undo is deleting the two new methods.
 5. Scenario R2-S10 dropped (decided by the main agent on the engineer's delegation (unattended run): option easiest to undo). The scenario with another teacher's same-titled lesson cannot fail on a missing teacher filter (the items foreign key ties rows to their teacher and the counts join on lesson_id); the deletion scenario is renumbered R2-S10. Another teacher's access stays covered by R2-S5 (404) and R2-S9. Reason: a scenario that cannot fail proves nothing.
+6. Wording of `admin-content` R2 (decided by the main agent on the engineer's delegation (unattended run): option easiest to undo). A MODIFIED `admin-content` R2 lists `id`, `title`, `position`, `createdAt` and `updatedAt` itself, because the pointer to `lessons` R2 would now name seven fields while the admin endpoint keeps five (Clarification 4). Whole requirement copied from main; scenarios and IDs unchanged. Reason: code-gate-reviewer F1. Undo: delete the delta file.
