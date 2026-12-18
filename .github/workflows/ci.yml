@@ -218,7 +218,14 @@ jobs:
           cache-provider: basic
       - name: Build the backend jar
         working-directory: backend
-        run: ./gradlew bootJar -x test
+        run: |
+          # Maven Central answers 429 now and then when the Gradle cache misses: try again.
+          for attempt in 1 2 3; do
+            ./gradlew bootJar -x test && exit 0
+            echo "bootJar failed (attempt $attempt)"
+            sleep 30
+          done
+          exit 1
       - name: Start the stack
         run: docker compose -f compose.yaml -f infra/docker-compose.ci.yml up --build --wait
       - name: Install frontend dependencies
