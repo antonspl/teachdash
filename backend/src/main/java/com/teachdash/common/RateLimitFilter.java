@@ -17,6 +17,7 @@ import java.util.concurrent.locks.ReentrantLock;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -44,6 +45,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 	private static final String PASSWORD_CHANGE_PATH = "/api/me/password";
 	private static final String PASSWORD_LINK_PATH = "/api/password-links";
 	private static final String PASSWORD_LINK_CHECK_PATH = "/api/password-links/check";
+	private static final String PASSWORD_RESET_PATH = "/api/password-resets";
 	private static final Duration FULL_MAP_WARN_INTERVAL = Duration.ofMinutes(1);
 
 	private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
@@ -51,6 +53,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 	private final Clock clock;
 	private final Map<String, Limiter> limiters;
 
+	@Autowired
 	RateLimitFilter(
 			Clock clock,
 			@Value("${teachdash.rate-limit.preview.max}") int previewMax,
@@ -67,23 +70,52 @@ public class RateLimitFilter extends OncePerRequestFilter {
 			@Value("${teachdash.rate-limit.password-link-ip.window}") Duration passwordLinkWindow,
 			@Value("${teachdash.rate-limit.password-link-check.max}") int passwordLinkCheckMax,
 			@Value("${teachdash.rate-limit.password-link-check.window}") Duration passwordLinkCheckWindow,
+			@Value("${teachdash.rate-limit.password-reset-ip.max}") int passwordResetMax,
+			@Value("${teachdash.rate-limit.password-reset-ip.window}") Duration passwordResetWindow,
 			@Value("${teachdash.rate-limit.max-keys}") int maxKeys) {
 		this.clock = clock;
 		// Both share preview endpoints, the share copy and the share copy-course spend one per-IP budget.
 		Limiter sharePreview = new Limiter("share-preview", sharePreviewMax, sharePreviewWindow, maxKeys, false);
-		this.limiters = Map.of(
-				SHARE_PREVIEW_PATH, sharePreview,
-				SHARE_PREVIEW_LESSON_PATH, sharePreview,
-				SHARE_COPY_PATH, sharePreview,
-				SHARE_COPY_COURSE_PATH, sharePreview,
-				PREVIEW_PATH, new Limiter("preview", previewMax, previewWindow, maxKeys, false),
-				JOIN_PATH, new Limiter("join", joinMax, joinWindow, maxKeys, false),
-				PASSWORD_LINK_CHECK_PATH,
-				new Limiter("password-link-check", passwordLinkCheckMax, passwordLinkCheckWindow, maxKeys, false),
-				LOGIN_PATH, new Limiter("login", loginMax, loginWindow, maxKeys, true),
-				PASSWORD_CHANGE_PATH,
-				new Limiter("password-change", passwordChangeMax, passwordChangeWindow, maxKeys, true),
-				PASSWORD_LINK_PATH, new Limiter("password-link", passwordLinkMax, passwordLinkWindow, maxKeys, true));
+		this.limiters = Map.ofEntries(
+				Map.entry(SHARE_PREVIEW_PATH, sharePreview),
+				Map.entry(SHARE_PREVIEW_LESSON_PATH, sharePreview),
+				Map.entry(SHARE_COPY_PATH, sharePreview),
+				Map.entry(SHARE_COPY_COURSE_PATH, sharePreview),
+				Map.entry(PREVIEW_PATH, new Limiter("preview", previewMax, previewWindow, maxKeys, false)),
+				Map.entry(JOIN_PATH, new Limiter("join", joinMax, joinWindow, maxKeys, false)),
+				Map.entry(PASSWORD_LINK_CHECK_PATH,
+						new Limiter("password-link-check", passwordLinkCheckMax, passwordLinkCheckWindow, maxKeys,
+								false)),
+				Map.entry(LOGIN_PATH, new Limiter("login", loginMax, loginWindow, maxKeys, true)),
+				Map.entry(PASSWORD_CHANGE_PATH,
+						new Limiter("password-change", passwordChangeMax, passwordChangeWindow, maxKeys, true)),
+				Map.entry(PASSWORD_LINK_PATH,
+						new Limiter("password-link", passwordLinkMax, passwordLinkWindow, maxKeys, true)),
+				Map.entry(PASSWORD_RESET_PATH,
+						new Limiter("password-reset", passwordResetMax, passwordResetWindow, maxKeys, true)));
+	}
+
+	/** Keeps the password reset limit at its default for callers that tune only the older limits. */
+	RateLimitFilter(
+			Clock clock,
+			int previewMax,
+			Duration previewWindow,
+			int joinMax,
+			Duration joinWindow,
+			int sharePreviewMax,
+			Duration sharePreviewWindow,
+			int loginMax,
+			Duration loginWindow,
+			int passwordChangeMax,
+			Duration passwordChangeWindow,
+			int passwordLinkMax,
+			Duration passwordLinkWindow,
+			int passwordLinkCheckMax,
+			Duration passwordLinkCheckWindow,
+			int maxKeys) {
+		this(clock, previewMax, previewWindow, joinMax, joinWindow, sharePreviewMax, sharePreviewWindow, loginMax,
+				loginWindow, passwordChangeMax, passwordChangeWindow, passwordLinkMax, passwordLinkWindow,
+				passwordLinkCheckMax, passwordLinkCheckWindow, 10, Duration.ofMinutes(10), maxKeys);
 	}
 
 	/** IPv4 and IPv4-mapped IPv6 by the address, IPv6 by its /64 prefix, anything else by the raw string. */

@@ -69,7 +69,7 @@ A `mail.send` job that succeeds SHALL hand one SMTP message from `MAIL_FROM` to 
 - **THEN** the `done` and the `failed` job have payload `{}`; the queued job still has its payload
 
 ### Requirement: R3 Templates follow the recipient's language with an en fallback, enqueue validates its input, a recipient gets at most 5 mails an hour, and nothing sensitive is logged
-`MailLocale.of` SHALL give `ru` for `ru` (trimmed, any case) and `en` otherwise; a template missing for the language falls back to `en`. `enqueue` SHALL refuse with `IllegalArgumentException`, writing nothing and using no throttle slot: no `en` template, a missing parameter, a recipient that is not one address, a subject with CR or LF. The 6th mail to one address within an hour SHALL fail with 429 `RATE_LIMITED`. Logs and `last_error` SHALL carry no address, subject, body, link or parameter.
+`MailLocale.of` SHALL give `ru` for `ru` (see S2), else `en`; a missing template falls back to `en`. `enqueue` SHALL refuse with `IllegalArgumentException`, writing nothing, no slot: no `en` template, a missing parameter, a recipient not one address, a subject with CR or LF. The 6th mail to one address in an hour SHALL fail with 429 `RATE_LIMITED`, save a self-service reset mail (no slot; accounts R18-S12, S21). Logs and `last_error` SHALL carry no address, subject, body, link or parameter.
 
 #### Scenario: mail/R3-S1 The locale picks the template language and a missing language falls back to en
 - **GIVEN** a template present in `en` and `ru`, and another present in `en` only
