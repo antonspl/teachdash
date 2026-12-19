@@ -6,7 +6,7 @@ A teacher adds and edits content items of the type `embed`: an embed-code url of
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits an embed item, and the student view shows the embed data
-The type `embed` SHALL have the payload `{url, title}`, added and edited as items R1 and R4 and stored as sent. It is content only: `answer` or `progress` is `UNKNOWN_FIELD`. `studentView` SHALL return the allowlist `{provider, embedId, title}`, provider "wordwall" or "learningapps", never the url. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10). No student endpoint yet (#125): unit scenarios only.
+The type `embed` SHALL have the payload `{url, title}`, added and edited as items R1 and R4 and stored as sent. It is content only: `answer` or `progress` is `UNKNOWN_FIELD`. `studentView` SHALL return the allowlist `{provider, embedId, title}`, provider "wordwall" or "learningapps", never the url. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10).
 
 #### Scenario: item-embed/R1-S1 Add an English LearningApps embed item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -44,7 +44,7 @@ The type `embed` SHALL have the payload `{url, title}`, added and edited as item
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged (the course, lesson and part levels are items/R1-S6 and items/R1-S7)
 
 #### Scenario: item-embed/R1-S8 The student view carries the provider and the embed id for every provider and url form, never the url
-- **GIVEN** the `embed` type and these payloads (unit level: there is no student endpoint yet), the first four and the sixth with the title "Board": `https://wordwall.net/embed/0123456789abcdef0123456789abcdef?themeId=1`, `https://www.wordwall.net/embed/0123456789abcdef0123456789abcdef`, `HTTPS://WORDWALL.NET/embed/0123456789abcdef0123456789abcdef#x`, `https://learningapps.org/watch?app=pn9r7abc5`, and a fifth `https://www.learningapps.org/watch?x=1&app=pn9r7abc5#v=2` with the title "  Урок «Ё»  ", and a sixth `https://wordwall.net/ru/embed/0123456789abcdef0123456789abcdef?themeId=1` (a language segment)
+- **GIVEN** the `embed` type and these payloads (unit level), the first four and the sixth with the title "Board": `https://wordwall.net/embed/0123456789abcdef0123456789abcdef?themeId=1`, `https://www.wordwall.net/embed/0123456789abcdef0123456789abcdef`, `HTTPS://WORDWALL.NET/embed/0123456789abcdef0123456789abcdef#x`, `https://learningapps.org/watch?app=pn9r7abc5`, and a fifth `https://www.learningapps.org/watch?x=1&app=pn9r7abc5#v=2` with the title "  Урок «Ё»  ", and a sixth `https://wordwall.net/ru/embed/0123456789abcdef0123456789abcdef?themeId=1` (a language segment)
 - **WHEN** `studentView` is called with each payload
 - **THEN** each view is an instance of the allowlist record `EmbedStudentView` whose record components are exactly `[provider, embedId, title]` in this order (a field added to the payload and not to the view is not in it), with the providers "wordwall", "wordwall", "wordwall", "learningapps", "learningapps", "wordwall", the embed ids "0123456789abcdef0123456789abcdef" (for the first three and the sixth, the sixth the same as without the language segment) and "pn9r7abc5" (for the fourth and the fifth), the title "Board" for the first four and the sixth and "  Урок «Ё»  " exactly as stored for the fifth, and no component holds the url
 

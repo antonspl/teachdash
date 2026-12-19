@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `gap-fill` ("fill in the blanks"): a 
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a gap-fill item, and the student view hides the answers
-The type `gap-fill` SHALL have the payload `{segments}` of `{type: "text", text}` and `{type: "gap", answers: [string]}`, added and edited as items R1 and R4; a gap is its 0-based position among the gaps; text and answers are stored as sent. `studentView` SHALL return `{"segments": [...]}` as an allowlist: texts with `text`, gaps as `{type: "gap"}` only. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10). No student endpoint yet (#125): unit scenarios only.
+The type `gap-fill` SHALL have the payload `{segments}` of `{type: "text", text}` and `{type: "gap", answers: [string]}`, added and edited as items R1 and R4; a gap is its 0-based position among the gaps; text and answers are stored as sent. `studentView` SHALL return `{"segments": [...]}` as an allowlist: texts with `text`, gaps as `{type: "gap"}` only. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S10).
 
 #### Scenario: item-gap-fill/R1-S1 Add an English gap-fill item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -44,7 +44,7 @@ The type `gap-fill` SHALL have the payload `{segments}` of `{type: "text", text}
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged
 
 #### Scenario: item-gap-fill/R1-S8 The student view keeps the text and shows each gap as a bare gap
-- **GIVEN** the `gap-fill` type and a payload with the segments `[text "I ", gap ["go", "walk"], text " to school.", gap ["x"]]` (unit level: there is no student endpoint yet)
+- **GIVEN** the `gap-fill` type and a payload with the segments `[text "I ", gap ["go", "walk"], text " to school.", gap ["x"]]` (unit level)
 - **WHEN** `studentView` is called with the payload
 - **THEN** the result is `{"segments": [...]}` with exactly the property `segments` and four segments in the same order: `{type: "text", text: "I "}`, `{type: "gap"}`, `{type: "text", text: " to school."}` and `{type: "gap"}`, a gap has no other property (no answers, no count, no length, no index), and the two gaps with different answer lists give identical views
 

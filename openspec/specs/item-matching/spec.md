@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `matching` ("match the pairs"): pairs
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a matching item, and the student view hides the pairing
-The type `matching` SHALL have the payload `{pairs: [{left, right}]}`, as items R1 and R4, stored as sent. `studentView` SHALL return `{"left": [...], "right": [...]}`: `left` in stored order, `right` the sorted rights shuffled with `new Random(seed)`, seed = `String.join("\u0000", sortedLefts + sortedRights).hashCode()` (independent of pairs); no pair index. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S11). No student endpoint yet (#125): unit scenarios only.
+The type `matching` SHALL have the payload `{pairs: [{left, right}]}`, as items R1 and R4, stored as sent. `studentView` SHALL return `{"left": [...], "right": [...]}`: `left` in stored order, `right` the sorted rights shuffled with `new Random(seed)`, seed = `String.join("\u0000", sortedLefts + sortedRights).hashCode()` (independent of pairs); no pair index. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S11).
 
 #### Scenario: item-matching/R1-S1 Add an English matching item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -44,7 +44,7 @@ The type `matching` SHALL have the payload `{pairs: [{left, right}]}`, as items 
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged
 
 #### Scenario: item-matching/R1-S8 The student view lists the lefts in order and the rights in the seeded shuffled order
-- **GIVEN** the `matching` type and a payload with the pairs `[{"left": "apple", "right": "яблоко"}, {"left": "dog", "right": "собака"}, {"left": "house", "right": "дом"}, {"left": "tree", "right": "дерево"}]` (unit level: there is no student endpoint yet)
+- **GIVEN** the `matching` type and a payload with the pairs `[{"left": "apple", "right": "яблоко"}, {"left": "dog", "right": "собака"}, {"left": "house", "right": "дом"}, {"left": "tree", "right": "дерево"}]` (unit level)
 - **WHEN** `studentView` is called with the payload
 - **THEN** the result has exactly the properties `left` and `right`, in this order, with `left` equal to `["apple", "dog", "house", "tree"]` and `right` equal to `["собака", "яблоко", "дом", "дерево"]` (the rights sorted by `String.compareTo` are `["дерево", "дом", "собака", "яблоко"]`; then shuffled with the seed `783176451`, computed from the sorted lefts `apple`, `dog`, `house`, `tree` and the sorted rights; a sort-only implementation fails), there is no pair index and no other property
 

@@ -1,6 +1,7 @@
 package com.teachdash.accounts.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.Matchers.equalTo;
 
@@ -165,6 +166,33 @@ class PasswordLinkTest extends ApiTest {
 		teacherLink.then().statusCode(410).body("code", equalTo("LINK_INVALID"));
 		// and the student logs in with "admin-password-1"
 		login.then().statusCode(200);
+	}
+
+	@Test
+	@DisplayName("[accounts/R7-S8] A link is rejected after its issuer removes the student")
+	void aLinkIsRejectedAfterItsIssuerRemovesTheStudent() {
+		// given a student without a password, assigned to teacher A, with an unused set-password link issued by teacher A
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		UUID student = createUser("STUDENT", "Student", "student@example.com", null, true);
+		assignStudent(teacherA, student);
+		String token = createToken(student, "SET_PASSWORD", false, teacherA);
+		TestClient teacher = loggedInAs("a@example.com");
+		TestClient holder = newClient();
+
+		// when teacher A removes the student and the link is then used to set the password "new-password-1"
+		var removal = teacher.delete("/api/teacher/students/" + student);
+		var response = useLink(holder, token, "new-password-1");
+
+		// then the link response is 410 with code LINK_INVALID
+		removal.then().statusCode(204);
+		response.then().statusCode(410).body("code", equalTo("LINK_INVALID"));
+		// and the student has no password
+		assertNull(jdbc.sql("select password_hash from users where id = :id")
+				.param("id", student).query(String.class).optional().orElse(null));
+		// and no session is started
+		assertNull(holder.cookie("SESSION"));
+		assertEquals(0, jdbc.sql("select count(*) from spring_session where principal_name = :id")
+				.param("id", student.toString()).query(Long.class).single());
 	}
 
 	@Test

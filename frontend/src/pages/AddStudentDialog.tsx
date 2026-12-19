@@ -13,7 +13,7 @@ import { TextInput } from '../ui/TextInput'
 import { useFieldErrors } from '../ui/useFieldErrors'
 import { useSubmit } from './useSubmit'
 
-export type AddedStudent = { id: string; name: string; link: string }
+export type AddedStudent = { id: string; name: string; link?: string }
 
 export function AddStudentDialog({
   opener,

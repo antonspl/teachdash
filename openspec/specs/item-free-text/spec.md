@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `free-text`: a Markdown prompt with o
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a free-text item, and the student view shows the prompt and the limits
-The type `free-text` SHALL have the payload `{prompt, minLength, maxLength}` (the limits optional), added with items R1, edited with items R4, listed with items R3 and stored as sent (a `null` limit is dropped). `studentView` SHALL return the allowlist `{prompt, minLength, maxLength}`, a limit that is absent staying absent from the JSON. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S9). No student endpoint yet (#125): unit scenarios only.
+The type `free-text` SHALL have the payload `{prompt, minLength, maxLength}` (the limits optional), added with items R1, edited with items R4, listed with items R3 and stored as sent (a `null` limit is dropped). `studentView` SHALL return the allowlist `{prompt, minLength, maxLength}`, a limit that is absent staying absent from the JSON. Corrupt data throws `IllegalStateException`, no stored value in its message (R1-S9).
 
 #### Scenario: item-free-text/R1-S1 Add an English free-text item with both limits, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "English B1" (instruction "en", target "en") with a part
@@ -39,7 +39,7 @@ The type `free-text` SHALL have the payload `{prompt, minLength, maxLength}` (th
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged
 
 #### Scenario: item-free-text/R1-S7 The student view keeps the prompt and the limits and shows no limit that is absent
-- **GIVEN** the `free-text` type and three payloads (unit level: there is no student endpoint yet): `{prompt: "Describe your day.", minLength: 50, maxLength: 500}`, `{prompt: "Опишите ёлку.", minLength: null, maxLength: 300}` and `{prompt: "Write.", minLength: null, maxLength: null}`
+- **GIVEN** the `free-text` type and three payloads (unit level): `{prompt: "Describe your day.", minLength: 50, maxLength: 500}`, `{prompt: "Опишите ёлку.", minLength: null, maxLength: 300}` and `{prompt: "Write.", minLength: null, maxLength: null}`
 - **WHEN** `studentView` is called with each payload
 - **THEN** each view is an instance of the allowlist record `FreeTextStudentView` with exactly the fields `prompt`, `minLength` and `maxLength` (a field added to the payload and not to the view is not in it), holding the prompt exactly as stored and the limits 50 and 500, no `minLength` and 300, and no limit, in this order
 

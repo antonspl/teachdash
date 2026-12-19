@@ -6,7 +6,7 @@ A teacher adds and edits items of the type `numeric`: questions with a numeric a
 ## Requirements
 
 ### Requirement: R1 A teacher adds and edits a numeric item, and the student view hides the number and the tolerance
-The type `numeric` SHALL have the payload `{questions: [{text, answer, tolerance, unit?}]}`, added and edited as items R1 and R4. Stored as sent, numbers with "." in every course language. `studentView` SHALL return `{"questions": [{"text", "unit"?}]}` in stored order, no `unit` key when absent, no `answer` or `tolerance`; a `null` payload, question list, question or text throws `IllegalStateException`, no stored value in its message (R1-S9). No student endpoint yet (#125): unit scenarios only.
+The type `numeric` SHALL have the payload `{questions: [{text, answer, tolerance, unit?}]}`, added and edited as items R1 and R4. Stored as sent, numbers with "." in every course language. `studentView` SHALL return `{"questions": [{"text", "unit"?}]}` in stored order, no `unit` key when absent, no `answer` or `tolerance`; a `null` payload, question list, question or text throws `IllegalStateException`, no stored value in its message (R1-S9).
 
 #### Scenario: item-numeric/R1-S1 Add an English numeric item, it is stored and listed exactly
 - **GIVEN** a logged-in teacher A with the course "Physics B1" (instruction "en", target "en") with a part
@@ -34,7 +34,7 @@ The type `numeric` SHALL have the payload `{questions: [{text, answer, tolerance
 - **THEN** both responses are 404, and teacher A's part still has exactly the one item with its payload and `version` unchanged
 
 #### Scenario: item-numeric/R1-S6 The student view has the text and the unit, never the number or the tolerance
-- **GIVEN** the `numeric` type and a payload with three questions (unit level: there is no student endpoint yet): "Speed?" with the answer "60", the tolerance "0.5" and the unit "km/h"; "Масса?" with "75.5", "0" and the unit "кг"; "Count the sides." with "4", "0" and no unit
+- **GIVEN** the `numeric` type and a payload with three questions (unit level): "Speed?" with the answer "60", the tolerance "0.5" and the unit "km/h"; "Масса?" with "75.5", "0" and the unit "кг"; "Count the sides." with "4", "0" and no unit
 - **WHEN** `studentView` is called with the payload
 - **THEN** the result is `{"questions": [...]}` with exactly the property `questions` and three entries in the same order, the first two with exactly the properties `text` and `unit` (in this order) holding the stored values, the third with exactly the property `text` (no `unit` key, not `null`), and no entry has `answer` or `tolerance`
 
@@ -54,7 +54,7 @@ The type `numeric` SHALL have the payload `{questions: [{text, answer, tolerance
 - **THEN** each call throws `IllegalStateException` and returns no view, and no message contains a stored text, number or unit
 
 ### Requirement: R2 A numeric payload follows the limits and format rules
-A `numeric` payload SHALL follow items R2. Questions: 1 to 25; `text` non-blank, at most 500 (UTF-16); `unit` optional, when present non-blank (checked first), at most 20. `answer` and `tolerance`: digits with an optional "." part, 1-15 and 1-10 digits; `answer` may have a minus, `tolerance` not ("-0" is rejected). Missing, `null` or blank values, a `null` question, a blank unit: `REQUIRED`; over a maximum `TOO_LONG`; bad number `INVALID_FORMAT`; wrong JSON type `INVALID_TYPE`.
+A `numeric` payload SHALL follow items R2. Questions: 1-25; `text` non-blank, at most 500 (UTF-16); `unit` optional, non-blank if present (checked first), at most 20. `answer`, `tolerance`: 1-15 digits, optional "." and 1-10 digits; only `answer` may have a minus (`tolerance` "-0" fails). Missing, `null` or blank values, a `null` question, a blank unit: `REQUIRED`; over a maximum (`text`, `unit`, questions) `TOO_LONG`; bad or too long number `INVALID_FORMAT`; wrong JSON type `INVALID_TYPE`.
 
 #### Scenario: item-numeric/R2-S1 A payload at every limit is accepted in both languages
 - **GIVEN** a logged-in teacher A with a part

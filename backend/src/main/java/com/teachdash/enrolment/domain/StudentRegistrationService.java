@@ -10,8 +10,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.teachdash.accounts.domain.AccountService;
 import com.teachdash.accounts.domain.CreatedAccount;
+import com.teachdash.accounts.domain.MailedAccount;
 import com.teachdash.accounts.domain.PasswordLinkService;
 import com.teachdash.accounts.domain.Role;
+import com.teachdash.accounts.domain.TokenPurpose;
 import com.teachdash.accounts.domain.User;
 import com.teachdash.accounts.persistence.UserRepository;
 import com.teachdash.common.ApiException;
@@ -25,18 +27,21 @@ public class StudentRegistrationService {
 	private final AccountService accounts;
 	private final PasswordLinkService links;
 	private final Clock clock;
+	private final TeacherMailLimiter mailLimiter;
 
 	StudentRegistrationService(
 			UserRepository users,
 			TeacherStudentRepository assignments,
 			AccountService accounts,
 			PasswordLinkService links,
-			Clock clock) {
+			Clock clock,
+			TeacherMailLimiter mailLimiter) {
 		this.users = users;
 		this.assignments = assignments;
 		this.accounts = accounts;
 		this.links = links;
 		this.clock = clock;
+		this.mailLimiter = mailLimiter;
 	}
 
 	@Transactional
@@ -46,6 +51,29 @@ public class StudentRegistrationService {
 			String email,
 			String timeZone,
 			String nativeLanguage) {
+		Registration registration = registerStudent(teacherId, name, email, timeZone, nativeLanguage, false);
+		return new CreatedAccount(registration.id(), registration.link());
+	}
+
+	/** Registers or assigns the student and queues the set-password mail in the same transaction. */
+	@Transactional
+	public MailedAccount registerMailed(
+			UUID teacherId,
+			String name,
+			String email,
+			String timeZone,
+			String nativeLanguage) {
+		Registration registration = registerStudent(teacherId, name, email, timeZone, nativeLanguage, true);
+		return new MailedAccount(registration.id(), registration.email());
+	}
+
+	private Registration registerStudent(
+			UUID teacherId,
+			String name,
+			String email,
+			String timeZone,
+			String nativeLanguage,
+			boolean mailed) {
 		// A parallel deactivation updates this row, so it either finishes first (401 here)
 		// or waits until this registration commits and then releases the new student too.
 		users.findActiveByIdForUpdate(teacherId)
@@ -55,17 +83,22 @@ public class StudentRegistrationService {
 			CreatedAccount created = accounts.createPasswordlessUser(
 					Role.STUDENT, name, email, timeZone, nativeLanguage, teacherId);
 			assignments.insert(teacherId, created.id(), clock.instant());
-			return created;
+			if (mailed) {
+				mailLimiter.take(teacherId);
+				links.queueLinkMail(email, nativeLanguage, TokenPurpose.SET_PASSWORD, created.setPasswordLink());
+				return new Registration(created.id(), email, null);
+			}
+			return new Registration(created.id(), email, created.setPasswordLink());
 		}
 		if (existing.get().getRole() != Role.STUDENT) {
 			throw ApiException.field(HttpStatus.CONFLICT, "EMAIL_TAKEN", "email");
 		}
 		// Re-read under the lock so the password hash is current.
 		User student = users.findByIdForUpdate(existing.get().getId()).orElseThrow();
-		return assignExisting(teacherId, student);
+		return assignExisting(teacherId, student, mailed);
 	}
 
-	private CreatedAccount assignExisting(UUID teacherId, User student) {
+	private Registration assignExisting(UUID teacherId, User student, boolean mailed) {
 		UUID studentId = student.getId();
 		if (assignments.exists(teacherId, studentId)) {
 			throw new ApiException(HttpStatus.CONFLICT, "ALREADY_ENROLLED");
@@ -82,6 +115,17 @@ public class StudentRegistrationService {
 					: "STUDENT_EXISTS";
 			throw new ApiException(HttpStatus.CONFLICT, code);
 		}
-		return new CreatedAccount(studentId, links.issueSetPasswordLink(studentId, teacherId));
+		if (mailed) {
+			mailLimiter.take(teacherId);
+			links.issueMailedLink(studentId, teacherId, TokenPurpose.SET_PASSWORD);
+			return new Registration(studentId, student.getEmail(), null);
+		}
+		return new Registration(studentId, student.getEmail(), links.issueSetPasswordLink(studentId, teacherId));
+	}
+
+	private record Registration(
+			UUID id,
+			String email,
+			String link) {
 	}
 }

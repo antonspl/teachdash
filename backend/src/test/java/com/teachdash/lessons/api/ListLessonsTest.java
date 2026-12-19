@@ -51,7 +51,7 @@ class ListLessonsTest extends ApiTest {
 	@Test
 	@DisplayName("[lessons/R2-S2] A list item has the lesson fields")
 	void aListItemHasTheLessonFields() {
-		// given a logged-in teacher A with a course with the lesson "Падежи" created at one time
+		// given a logged-in teacher A with a course with the lesson "Падежи" created at one time, with no parts
 		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
 		UUID course = createCourse(teacherA, "English B1", "en", "en");
 		createLesson(teacherA, course, "Падежи", 1, Instant.now(clock));
@@ -65,12 +65,16 @@ class ListLessonsTest extends ApiTest {
 		List<Map<String, Object>> items = response.path("$");
 		assertEquals(1, items.size());
 		Map<String, Object> item = items.get(0);
-		// and the item has exactly the lesson properties
-		assertEquals(Set.of("id", "title", "position", "createdAt", "updatedAt"), item.keySet());
-		// and the title, position and equal times
+		// and the item has exactly the seven properties
+		assertEquals(
+				Set.of("id", "title", "position", "createdAt", "updatedAt", "partCount", "itemCount"),
+				item.keySet());
+		// and the title, position, equal times and both counts 0
 		assertEquals("Падежи", item.get("title"));
 		assertEquals(1, item.get("position"));
 		assertEquals(item.get("createdAt"), item.get("updatedAt"));
+		assertEquals(0, item.get("partCount"));
+		assertEquals(0, item.get("itemCount"));
 	}
 
 	@Test
@@ -185,5 +189,98 @@ class ListLessonsTest extends ApiTest {
 		// then the admin's response is 403 FORBIDDEN and teacher A's is 401 UNAUTHENTICATED
 		adminResponse.then().statusCode(403).body("code", equalTo("FORBIDDEN"));
 		deactivatedResponse.then().statusCode(401).body("code", equalTo("UNAUTHENTICATED"));
+	}
+
+	private UUID addPartWithItems(UUID teacher, UUID lesson, int partPosition, int itemCount) {
+		UUID part = createPart(teacher, lesson, "Part " + partPosition, partPosition);
+		for (int i = 1; i <= itemCount; i++) {
+			createItem(teacher, part, "test-note", "{\"text\": \"Item " + i + "\"}", i);
+		}
+		return part;
+	}
+
+	@Test
+	@DisplayName("[lessons/R2-S8] Each lesson shows its part and item counts")
+	void eachLessonShowsItsPartAndItemCounts() {
+		// given a logged-in teacher A with a course with four lessons holding different parts and items
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID alphabet = createLesson(teacherA, course, "Alphabet", 1);
+		addPartWithItems(teacherA, alphabet, 1, 3);
+		addPartWithItems(teacherA, alphabet, 2, 2);
+		UUID cases = createLesson(teacherA, course, "Падежи", 2);
+		addPartWithItems(teacherA, cases, 1, 1);
+		UUID present = createLesson(teacherA, course, "Present Simple", 3);
+		addPartWithItems(teacherA, present, 1, 0);
+		addPartWithItems(teacherA, present, 2, 0);
+		createLesson(teacherA, course, "Fractions", 4);
+		TestClient teacher = loggedInAs("a@example.com");
+
+		// when teacher A lists the lessons of the course
+		var response = teacher.get(lessons(course));
+
+		// then the counts of each lesson, in position order
+		response.then().statusCode(200)
+				.body("title", equalTo(List.of("Alphabet", "Падежи", "Present Simple", "Fractions")))
+				.body("partCount", equalTo(List.of(2, 1, 2, 0)))
+				.body("itemCount", equalTo(List.of(5, 1, 0, 0)));
+	}
+
+	@Test
+	@DisplayName("[lessons/R2-S9] The counts include only that lesson's parts and items")
+	void theCountsIncludeOnlyThatLessonsPartsAndItems() {
+		// given a logged-in teacher A with a course with two lessons, and a second course with a lesson with 7 items
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID alphabet = createLesson(teacherA, course, "Alphabet", 1);
+		addPartWithItems(teacherA, alphabet, 1, 2);
+		UUID cases = createLesson(teacherA, course, "Падежи", 2);
+		addPartWithItems(teacherA, cases, 1, 1);
+		addPartWithItems(teacherA, cases, 2, 4);
+		UUID second = createCourse(teacherA, "Maths", "ru", null);
+		UUID fractions = createLesson(teacherA, second, "Fractions", 1);
+		addPartWithItems(teacherA, fractions, 1, 7);
+		TestClient teacher = loggedInAs("a@example.com");
+
+		// when teacher A lists the lessons of the first course
+		var response = teacher.get(lessons(course));
+
+		// then each lesson counts only its own parts and items
+		response.then().statusCode(200)
+				.body("title", equalTo(List.of("Alphabet", "Падежи")))
+				.body("partCount", equalTo(List.of(1, 2)))
+				.body("itemCount", equalTo(List.of(2, 5)));
+	}
+
+	@Test
+	@DisplayName("[lessons/R2-S10] The counts follow deleted items and parts")
+	void theCountsFollowDeletedItemsAndParts() {
+		// given a logged-in teacher A with a lesson with a first part holding 2 items and a second part holding 1 item
+		UUID teacherA = createTeacher("a@example.com", "teacher-pass-1");
+		UUID course = createCourse(teacherA, "English B1", "en", "en");
+		UUID lesson = createLesson(teacherA, course, "Alphabet", 1);
+		UUID firstPart = createPart(teacherA, lesson, "First", 1);
+		UUID firstItem = createItem(teacherA, firstPart, "test-note", "{\"text\": \"One\"}", 1);
+		createItem(teacherA, firstPart, "test-note", "{\"text\": \"Two\"}", 2);
+		UUID secondPart = createPart(teacherA, lesson, "Second", 2);
+		createItem(teacherA, secondPart, "test-note", "{\"text\": \"Three\"}", 1);
+		TestClient teacher = loggedInAs("a@example.com");
+		String partsPath = "/api/teacher/courses/" + course + "/lessons/" + lesson + "/parts/";
+
+		// when teacher A deletes one item of the first part and lists, then deletes the second part and lists again
+		var itemDeleted = teacher.delete(partsPath + firstPart + "/items/" + firstItem);
+		var firstList = teacher.get(lessons(course));
+		var partDeleted = teacher.delete(partsPath + secondPart);
+		var secondList = teacher.get(lessons(course));
+
+		// then the deletes succeed and the lists show the counts after each delete
+		itemDeleted.then().statusCode(204);
+		partDeleted.then().statusCode(204);
+		firstList.then().statusCode(200)
+				.body("[0].partCount", equalTo(2))
+				.body("[0].itemCount", equalTo(2));
+		secondList.then().statusCode(200)
+				.body("[0].partCount", equalTo(1))
+				.body("[0].itemCount", equalTo(1));
 	}
 }

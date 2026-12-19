@@ -56,8 +56,10 @@ class LiveAnswerRestartApiTest extends LiveAnswerChangeApiTest {
 		assertNoMoreEvents(teacherStream);
 		// and when it arrives the answer is already gone
 		assertEquals(0, countAnswers(anna, item));
-		// and the streams of "Anna" and "Boris" receive nothing
+		// and the streams of "Anna" receive one answer-updated with exactly the item id and no answer-saved
+		assertUpdated(annaStream.awaitEvent(), item);
 		assertNoMoreEvents(annaStream);
+		// and the stream of "Boris" receives nothing
 		assertNoMoreEvents(borisStream);
 	}
 

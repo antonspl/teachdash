@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.teachdash.lessons.api.dto.CopyLessonRequest;
 import com.teachdash.lessons.api.dto.CreateLessonRequest;
+import com.teachdash.lessons.api.dto.LessonListItemResponse;
 import com.teachdash.lessons.api.dto.LessonResponse;
 import com.teachdash.lessons.api.dto.MoveLessonRequest;
 import com.teachdash.lessons.api.dto.RenameLessonRequest;
@@ -54,9 +55,9 @@ class LessonController {
 	}
 
 	@GetMapping("/api/teacher/courses/{courseId}/lessons")
-	List<LessonResponse> list(@PathVariable UUID courseId, Principal principal) {
+	List<LessonListItemResponse> list(@PathVariable UUID courseId, Principal principal) {
 		UUID teacherId = UUID.fromString(principal.getName());
-		return lessons.list(teacherId, courseId).stream().map(LessonResponse::from).toList();
+		return lessons.listWithCounts(teacherId, courseId).stream().map(LessonListItemResponse::from).toList();
 	}
 
 	@PatchMapping("/api/teacher/courses/{courseId}/lessons/{lessonId}")

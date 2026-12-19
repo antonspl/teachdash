@@ -146,4 +146,12 @@ public class LessonService {
 		}
 		return lessons.findByCourse(courseId, teacherId);
 	}
+
+	@Transactional(readOnly = true)
+	public List<LessonWithCounts> listWithCounts(UUID teacherId, UUID courseId) {
+		if (!lessons.courseExists(courseId, teacherId)) {
+			throw ApiException.notFound();
+		}
+		return lessons.findByCourseWithCounts(courseId, teacherId);
+	}
 }

@@ -13,16 +13,7 @@ which their teacher can change.
 ## Requirements
 
 ### Requirement: R1 Teacher registers a new student
-A teacher SHALL be able to register a student by name, email and time zone; emails are
-compared case-insensitively. A new email creates a passwordless student account, assigned
-to the teacher, with a single-use set-password link in the response. The email of a student
-with no teacher and no password assigns that account and keeps its details; the response
-carries a new set-password link, which voids the older unused links this teacher issued
-for it; an admin's unused link stays usable until one of them is used (accounts R7). Any other existing
-email MUST return 409 and change nothing, with the first matching code in this order:
-`EMAIL_TAKEN` for a teacher or admin account; `ALREADY_ENROLLED` for a student assigned to
-this teacher; `STUDENT_EXISTS` for a student assigned to another teacher, or for a student
-with no teacher and a password. Such a student joins a teacher through a join link (R10).
+A teacher SHALL register a student by name, email and time zone. A new email, or that of a student with no teacher and no password, gives a passwordless student assigned to the teacher. The 201 carries the link in `response` mode, and `id` and `mailedTo` in `smtp` mode (accounts R17), where it is mailed in the student's language (R13). Any other existing email MUST return 409 and change nothing. Throttled mail (mail R3) answers 429 and a refused address 422; nothing is stored.
 
 #### Scenario: student-enrolment/R1-S1 New email creates and assigns a student
 - **GIVEN** a logged-in teacher
@@ -113,6 +104,56 @@ with no teacher and a password. Such a student joins a teacher through a join li
 - **GIVEN** a student without a password and with no teacher, with an unused reset link issued by an admin
 - **WHEN** teacher A registers a student with that email, the admin's link is then used to set the password "admin-password-1", and the link returned to teacher A to set the password "new-password-1"
 - **THEN** the response to registering is 201 with a set-password link, the admin's link response is 200, the teacher's link response is 410 with code `LINK_INVALID`, and the student logs in with "admin-password-1"
+
+#### Scenario: student-enrolment/R1-S19 In smtp mode a new student gets the set-password link by mail only
+- **GIVEN** `smtp` mode and a logged-in teacher
+- **WHEN** the teacher registers a student with a new email "anna.r1s19@example.com", the worker runs due jobs, and the mailed link is used to set the password "new-password-1"
+- **THEN** the response is 201 with exactly the properties `id` and `mailedTo` ("anna.r1s19@example.com"), one mail goes to that address with an English text and a link that starts with `APP_BASE_URL` followed by `/set-password#token=`, the password response is 200, the student is in the teacher's list, and the student logs in with "new-password-1"
+
+#### Scenario: student-enrolment/R1-S20 In smtp mode a student with no teacher and no password is assigned and mailed a new link
+- **GIVEN** `smtp` mode, a logged-in teacher A, and a student without a password, with no teacher, with the stored email "nina.r1s20@example.com" and the time zone "Europe/Moscow"
+- **WHEN** teacher A registers a student with email "Nina.R1S20@Example.com", a different name and the time zone "Europe/Berlin", the worker runs due jobs, and the mailed link is used to set the password "new-password-1"
+- **THEN** the response is 201 with exactly the properties `id` and `mailedTo` ("nina.r1s20@example.com", as stored), one mail goes to that address with an English text and a link that starts with `APP_BASE_URL` followed by `/set-password#token=`, there is still exactly one account with that email, the student keeps their name and time zone, the student is in teacher A's list, and the student logs in with "new-password-1"
+
+#### Scenario: student-enrolment/R1-S21 In smtp mode the mailed link keeps an admin's unused link until one is used
+- **GIVEN** `smtp` mode, a student without a password and with no teacher, with an unused reset link issued by an admin, and a logged-in teacher A
+- **WHEN** teacher A registers a student with that email, the worker runs due jobs, the admin's link is used to set the password "admin-password-1", and the mailed link to set the password "new-password-1"
+- **THEN** the response is 201 with `mailedTo`, the admin's link response is 200, the mailed link's response is 410 with code `LINK_INVALID`, and the student logs in with "admin-password-1"
+
+#### Scenario: student-enrolment/R1-S22 A Russian-speaking student gets the Russian text
+- **GIVEN** `smtp` mode and a logged-in teacher
+- **WHEN** the teacher registers a student with the native language "ru" and a new email, then registers a student with the native language "en" and another new email, and the worker runs due jobs
+- **THEN** both responses are 201 with `mailedTo`, the first mail's subject and body are in Russian and carry a set-password link, and the second mail is in English
+
+#### Scenario: student-enrolment/R1-S23 Registering answers 409 with the same code and order in smtp mode and sends no mail
+- **GIVEN** `smtp` mode, a logged-in teacher A, a teacher account and an admin account, a student assigned to teacher A, a student assigned to teacher B, and a student with no teacher and a password
+- **WHEN** teacher A registers a student with each of these five emails in turn and the worker runs due jobs
+- **THEN** the responses are 409 with codes `EMAIL_TAKEN` (twice), `ALREADY_ENROLLED`, `STUDENT_EXISTS` (twice), no response carries `mailedTo` or a link, nothing is assigned or created, and no mail is sent
+
+#### Scenario: student-enrolment/R1-S24 A throttled address cannot be registered or assigned
+- **GIVEN** `smtp` mode, a logged-in teacher A, an address that has already used its 5 mails of the hour (mail R3), and a student without a password and with no teacher, with an unused set-password link issued by an admin, whose address has also used its 5 mails
+- **WHEN** teacher A registers a student with the first address and then with the student's address
+- **THEN** both responses are 429 with code `RATE_LIMITED` and a `Retry-After` header, no account is created for the first address, the second student is not in teacher A's list and has no assignment, no new link is stored, the admin's link still sets the password, and no mail is sent
+
+#### Scenario: student-enrolment/R1-S25 An address the mail queue cannot take stores nothing
+- **GIVEN** `smtp` mode, a logged-in teacher A, and a student without a password and with no teacher, with the email `"c,d"@example.com`
+- **WHEN** teacher A registers a student with the email `"a,b"@example.com`, then with `"c,d"@example.com`
+- **THEN** both responses are 422 with code `EMAIL_NOT_DELIVERABLE`, no account is created for the first address, the second student is not in teacher A's list and has no assignment and no new link, and no `mail.send` job exists
+
+#### Scenario: student-enrolment/R1-S26 A failure after the mail is queued rolls everything back
+- **GIVEN** `smtp` mode, a logged-in teacher and a failure after the mail for the set-password link is queued
+- **WHEN** the teacher registers a student with a new email and the worker runs due jobs
+- **THEN** the response is 500, neither an account nor an assignment is created, no `mail.send` job exists for that address, and no mail is sent
+
+#### Scenario: student-enrolment/R1-S27 Admins and students cannot register in smtp mode
+- **GIVEN** `smtp` mode, a logged-in admin and a logged-in student
+- **WHEN** each registers a student with a new email through the teacher endpoint and the worker runs due jobs
+- **THEN** both responses are 403, no account is created, and no mail is sent
+
+#### Scenario: student-enrolment/R1-S28 A deactivated teacher cannot register in smtp mode
+- **GIVEN** `smtp` mode, a teacher with a session who is then deactivated, and a student without a password and with no teacher
+- **WHEN** the teacher registers a student with a new email and then with the student's email, and the worker runs due jobs
+- **THEN** both responses are 401 with code `UNAUTHENTICATED`, no account is created, the student is not assigned and has no new link, and no mail is sent
 
 ### Requirement: R2 Teacher sees only own students
 `GET /api/teacher/students` SHALL return a page `{items, total}` (list-paging R1) of exactly the students assigned to that teacher,
@@ -232,12 +273,7 @@ including a malformed id, MUST return 404.
 - **THEN** the response is 200 with an empty list
 
 ### Requirement: R4 Teacher removes their student
-A teacher SHALL be able to remove a student assigned to them. Removal deletes the
-assignment and keeps the student's account, which then has no teacher. The student can join
-a teacher again through a join link (R10), or be registered again as in R1 if it has no
-password. Removal MUST also invalidate the student's unused link if this teacher
-issued it, whether a set-password link (R1) or a reset link (R12); a link an admin issued
-stays usable. An id that is not a student assigned to the teacher MUST return 404, as in R2.
+A teacher SHALL be able to remove a student assigned to them. Removal deletes the assignment and keeps the student's account, which then has no teacher. It MUST also invalidate the student's unused link if this teacher issued it, whether a set-password link (R1) or a reset link (R12); a link an admin issued stays usable. Removal is atomic: if it fails, the assignment and the links stay as they were. An id that is not a student assigned to the teacher MUST return 404, as in R2.
 
 #### Scenario: student-enrolment/R4-S1 Removed student disappears from the lists
 - **GIVEN** a student with a password, assigned to teacher A
@@ -308,6 +344,11 @@ stays usable. An id that is not a student assigned to the teacher MUST return 40
 - **GIVEN** a student with a password, assigned to teacher A, with an unused reset link issued by an admin
 - **WHEN** teacher A requests a reset link for the student and then removes the student, the teacher's link is then used to set the password "teacher-password-1", and the admin's link to set the password "admin-password-1"
 - **THEN** the removal response is 204, the teacher's link response is 410 with code `LINK_INVALID`, the admin's link response is 200, and the student logs in with "admin-password-1"
+
+#### Scenario: student-enrolment/R4-S17 A failed removal changes nothing
+- **GIVEN** a student without a password, assigned to teacher A, with an unused set-password link issued by teacher A, and a database trigger that fails the update that voids this student's unused links (`one_time_tokens`) for this student only
+- **WHEN** teacher A removes the student and the link is then used to set the password "new-password-1"
+- **THEN** the removal response is 500, the student is still in teacher A's list, the link response is 200, and the student logs in with "new-password-1"
 
 ### Requirement: R5 Student sees their teacher
 A student SHALL be able to list their teachers: a list with at most one entry, which holds
@@ -636,12 +677,7 @@ The join-link preview and join endpoints SHALL be limited per client IP key (acc
 - **THEN** the join from IP 3 is 429 with code `RATE_LIMITED` and a `Retry-After` header between 1 and 600, no account is created, and the joins from IP 1 and IP 2 are 429
 
 ### Requirement: R12 Teacher issues password reset links for own students
-A teacher SHALL be able to issue a password reset link for a student assigned to them,
-with or without a password. The link follows the rules and effects of an admin's reset
-link (accounts R7 and R8): it voids the older unused link this teacher issued for the
-student, an admin's unused link stays usable until one of them is used, and using it
-replaces the password and ends the student's other sessions. An id that is not a student
-assigned to the teacher MUST return 404, as in R2, and change nothing.
+A teacher SHALL issue a reset link for a student assigned to them, with or without a password, under accounts R7 and R8. In `response` mode the 201 carries it; in `smtp` mode (accounts R17) it is mailed to the stored address in the student's language (R13) and the 202 carries `mailedTo`. Throttled mail (mail R3) answers 429 and a refused address 422 `EMAIL_NOT_DELIVERABLE`; both store and void nothing. A student not assigned to the teacher MUST return 404, as in R2.
 
 #### Scenario: student-enrolment/R12-S1 Teacher issues a reset link for own student
 - **GIVEN** a student with the password "old-password-1", assigned to teacher A, and logged in on another client
@@ -687,6 +723,51 @@ assigned to the teacher MUST return 404, as in R2, and change nothing.
 - **GIVEN** a student with a password, assigned to teacher A
 - **WHEN** teacher A requests a reset link twice, the first link is then used to set the password "first-password-1", and the second to set the password "new-password-1"
 - **THEN** both requests return 201, the first link response is 410 with code `LINK_INVALID`, and the student logs in with "new-password-1"
+
+#### Scenario: student-enrolment/R12-S10 In smtp mode the reset link is mailed and not returned
+- **GIVEN** `smtp` mode, a student with the password "old-password-1", assigned to teacher A, and logged in on another client
+- **WHEN** teacher A requests a reset link for the student, the worker runs due jobs, and the mailed link is used to set the password "new-password-1"
+- **THEN** the response is 202 with exactly the property `mailedTo` (the student's address as stored), one reset-password mail goes to that address with an English text and a link that starts with `APP_BASE_URL` followed by `/set-password#token=`, the link response is 200, logging in with "old-password-1" returns 401, the student's earlier session gets 401, and the student logs in with "new-password-1"
+
+#### Scenario: student-enrolment/R12-S11 A Russian-speaking student gets the Russian reset text
+- **GIVEN** `smtp` mode and two students assigned to teacher A, with the native languages "ru" and "en"
+- **WHEN** teacher A requests a reset link for each and the worker runs due jobs
+- **THEN** both responses are 202 with `mailedTo`, the first mail's subject and body are in Russian and carry a link, and the second mail is in English
+
+#### Scenario: student-enrolment/R12-S12 In smtp mode a teacher voids only their own older link
+- **GIVEN** `smtp` mode, a student with a password, assigned to teacher A, with an unused reset link issued by an admin
+- **WHEN** teacher A requests a reset link twice, the worker runs due jobs, the first mailed link is used to set the password "first-password-1", the admin's link to set the password "admin-password-1", and the second mailed link to set the password "new-password-1"
+- **THEN** both requests return 202, two mails are sent, the first link response is 410 with code `LINK_INVALID`, the admin's link response is 200, the second link response is 410 with code `LINK_INVALID`, and the student logs in with "admin-password-1"
+
+#### Scenario: student-enrolment/R12-S13 A throttled address keeps its older link
+- **GIVEN** `smtp` mode, a student assigned to teacher A, with an unused reset link issued by teacher A, whose address has already used its 5 mails of the hour (mail R3)
+- **WHEN** teacher A requests a reset link for the student
+- **THEN** the response is 429 with code `RATE_LIMITED` and a `Retry-After` header, no new link is stored, the older link still sets the password, and no mail is sent
+
+#### Scenario: student-enrolment/R12-S14 An address the mail queue cannot take stores nothing
+- **GIVEN** `smtp` mode, a student assigned to teacher A with the email `"e,f"@example.com`, with an unused reset link issued by teacher A
+- **WHEN** teacher A requests a reset link for the student
+- **THEN** the response is 422 with code `EMAIL_NOT_DELIVERABLE`, no new link is stored, the older link still sets the password, and no `mail.send` job exists
+
+#### Scenario: student-enrolment/R12-S15 In smtp mode another teacher's student and ids that are not own students are not found
+- **GIVEN** `smtp` mode, a logged-in teacher A, a student assigned to teacher B with an unused set-password link issued by teacher B, a student with no teacher and an id with no account
+- **WHEN** teacher A requests a reset link for each of the three ids and the id "not-a-uuid", and the worker runs due jobs
+- **THEN** all four responses are 404 with code `NOT_FOUND`, the existing links still set the password, no other link is stored, and no mail is sent
+
+#### Scenario: student-enrolment/R12-S16 Admins and students cannot issue through the teacher endpoint in smtp mode
+- **GIVEN** `smtp` mode, a student assigned to teacher A, a logged-in student and a logged-in admin
+- **WHEN** the logged-in student and the admin each request a reset link for that student through the teacher endpoint and the worker runs due jobs
+- **THEN** both responses are 403, no link is stored, and no mail is sent
+
+#### Scenario: student-enrolment/R12-S17 A failure after the mail is queued rolls everything back
+- **GIVEN** `smtp` mode, a student assigned to teacher A, with an unused reset link issued by teacher A, and a failure after the mail for the new link is queued
+- **WHEN** teacher A requests a reset link for the student and the worker runs due jobs
+- **THEN** the response is 500, no new link is stored, the older link still sets the password, no `mail.send` job exists for the student's address, and no mail is sent
+
+#### Scenario: student-enrolment/R12-S18 A deactivated teacher cannot issue a reset link in smtp mode
+- **GIVEN** `smtp` mode, a student assigned to a teacher with a session who is then deactivated, with an unused reset link issued by that teacher
+- **WHEN** the teacher requests a reset link for the student and the worker runs due jobs
+- **THEN** the response is 401 with code `UNAUTHENTICATED`, no new link is stored, the older link still sets the password, and no mail is sent
 
 ### Requirement: R13 A new student has a native language
 Registering a new student (R1) and joining through a join link without a session (R9)
@@ -797,3 +878,56 @@ changes their own through it.
 - **GIVEN** a teacher with native language "es", no password and a valid set-password link, and a logged-in admin
 - **WHEN** the teacher sets the password "password-1" through the link and then logs in with it, and the admin logs in and reads the current user
 - **THEN** both of the teacher's responses show `nativeLanguage` "es", and the admin's responses have no `nativeLanguage` property
+
+### Requirement: R16 Teacher-triggered mail is limited per teacher
+In `smtp` mode each call of a teacher that would mail a link (R1 register or assign, R12 reset link) SHALL spend one slot of a budget per teacher, shared by both endpoints and not tied to a student or address. The default is 30 per hour (`teachdash.rate-limit.teacher-mail.max`, `.window`). Over it the call MUST answer 429 `RATE_LIMITED` with `Retry-After` and store, assign and mail nothing. A 404 or 409 spends no slot. `response` mode and other callers are not counted.
+
+#### Scenario: student-enrolment/R16-S1 Registering over the budget is refused
+- **GIVEN** `smtp` mode, a teacher budget of 2 per hour and a teacher who has used it
+- **WHEN** the teacher registers a student with a new email and the worker runs due jobs
+- **THEN** the response is 429 with code `RATE_LIMITED` and a `Retry-After` between 1 and the window in seconds, no student with that email exists, no assignment and no link are stored, and no mail is queued or sent
+
+#### Scenario: student-enrolment/R16-S2 A reset link over the budget is refused
+- **GIVEN** `smtp` mode, a teacher budget of 2 per hour, a student assigned to the teacher with an unused reset link issued by the teacher, and a teacher who has used it
+- **WHEN** the teacher requests a reset link for the student and the worker runs due jobs
+- **THEN** the response is 429 with code `RATE_LIMITED` and a `Retry-After` between 1 and the window in seconds, no new link is stored, the older link still sets the password, and no mail is queued or sent
+
+#### Scenario: student-enrolment/R16-S3 Both endpoints share one budget
+- **GIVEN** `smtp` mode, a teacher budget of 2 per hour, and a teacher whose budget is used up by one registration of a first student and one reset link for a second student
+- **WHEN** the teacher registers a student with a third address
+- **THEN** the response is 429 with code `RATE_LIMITED`, and no student with the third address exists
+
+#### Scenario: student-enrolment/R16-S4 Other callers are not counted
+- **GIVEN** `smtp` mode, a teacher budget of 2 per hour, teacher A who has used it, a student assigned to teacher A, teacher B and an admin
+- **WHEN** teacher B registers a student with a new email, and the admin issues a reset link for A's student through `POST /api/admin/users/{id}/reset-link`
+- **THEN** teacher B's response is 201 with `mailedTo` and a mail is sent, and the admin's response is 202 with `mailedTo`
+
+#### Scenario: student-enrolment/R16-S5 Refused calls spend no slot
+- **GIVEN** `smtp` mode, a teacher budget of 2 per hour with one slot left, a student already assigned to the teacher, and a student assigned to another teacher
+- **WHEN** the teacher registers the already assigned student's email, requests a reset link for the other teacher's student, and then registers a new student
+- **THEN** the first response is 409 with code `ALREADY_ENROLLED`, the second is 404 with code `NOT_FOUND`, and the third is 201 with `mailedTo`
+
+#### Scenario: student-enrolment/R16-S6 response mode is not limited
+- **GIVEN** `response` mode, a teacher budget of 2 per hour and a teacher
+- **WHEN** the teacher makes more register and reset-link calls than the budget allows
+- **THEN** every register response is 201 with `setPasswordLink`, every reset-link response is 201 with `link`, and none is 429
+
+#### Scenario: student-enrolment/R16-S7 The refused call logs no address or link
+- **GIVEN** `smtp` mode, a teacher budget of 2 per hour and a teacher who has used it
+- **WHEN** the teacher registers a student with a new email and the call is refused with 429
+- **THEN** no log line written by the call contains the address, a link or the student's id
+
+#### Scenario: student-enrolment/R16-S8 Refusals before the budget check keep their answer
+- **GIVEN** `smtp` mode, a teacher budget of 2 per hour, a teacher who has used it, a student already assigned to the teacher, and a student of another teacher
+- **WHEN** the teacher registers the assigned student's email and requests a reset link for the other teacher's student
+- **THEN** the responses are 409 with code `ALREADY_ENROLLED` and 404 with code `NOT_FOUND`, and neither is 429
+
+#### Scenario: student-enrolment/R16-S9 A refused address spends its slot
+- **GIVEN** `smtp` mode, a teacher budget of 2 per hour with one slot left, and an address the mail queue refuses
+- **WHEN** the teacher registers a student with that address, and then registers a student with a new valid address
+- **THEN** the first response is 422 with code `EMAIL_NOT_DELIVERABLE` and nothing is stored, and the second is 429 with code `RATE_LIMITED`
+
+#### Scenario: student-enrolment/R16-S10 Assigning an existing student over the budget is refused
+- **GIVEN** `smtp` mode, a teacher budget of 2 per hour, a teacher who has used it, and an existing student account with no teacher and no password
+- **WHEN** the teacher registers the student's email
+- **THEN** the response is 429 with code `RATE_LIMITED` and a `Retry-After` between 1 and the window in seconds, the student is not assigned to the teacher, no new link is stored, and no mail is queued or sent
