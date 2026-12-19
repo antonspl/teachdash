@@ -45,7 +45,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import io.restassured.response.Response;
 
 /** Real app on a random port, shared Postgres container, tables emptied before each test. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "APP_BASE_URL="
+		+ ApiTest.APP_BASE_URL)
 @Import({ TestClockConfig.class, RecordingMailSender.class })
 @ActiveProfiles("test")
 public abstract class ApiTest {
@@ -89,7 +90,6 @@ public abstract class ApiTest {
 		registry.add("spring.datasource.username", POSTGRES::getUsername);
 		registry.add("spring.datasource.password", POSTGRES::getPassword);
 		registry.add("teachdash.media.dir", () -> MEDIA_DIR);
-		registry.add("APP_BASE_URL", () -> APP_BASE_URL);
 	}
 
 	// low cost keeps tests fast; the app's delegating encoder verifies the {bcrypt} prefix

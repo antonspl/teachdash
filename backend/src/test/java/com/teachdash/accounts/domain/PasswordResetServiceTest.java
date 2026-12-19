@@ -3,7 +3,9 @@ package com.teachdash.accounts.domain;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 
 import java.util.UUID;
 
@@ -25,21 +27,17 @@ class PasswordResetServiceTest extends SameThreadResetTest {
 	PasswordLinkService links;
 
 	@Test
-	@DisplayName("A throttled address returns normally and leaves no new link and no new job")
-	void aThrottledAddressReturnsNormally() {
-		// given an active teacher whose address used its 5 mails
-		String email = address("anna.service.throttled");
+	@DisplayName("A self-service reset skips the shared mail throttle")
+	void aSelfServiceResetSkipsTheSharedThrottle() {
+		// given an active teacher
+		String email = address("anna.service.unthrottled");
 		UUID teacherId = createTeacher(email, "old-password-1");
-		useUpTheThrottle(email);
-		long tokensBefore = tokenCount(teacherId);
-		int jobsBefore = jobsFor(email).size();
 
 		// when a mailed reset is requested
 		service.requestMailed(email);
 
-		// then no link and no job were added
-		assertEquals(tokensBefore, tokenCount(teacherId));
-		assertEquals(jobsBefore, jobsFor(email).size());
+		// then the link service was asked to issue the link without the throttle
+		verify(links).issueMailedLink(teacherId, teacherId, TokenPurpose.RESET_PASSWORD, false);
 	}
 
 	@Test
@@ -49,7 +47,7 @@ class PasswordResetServiceTest extends SameThreadResetTest {
 		String email = address("anna.service.propagates");
 		createTeacher(email, "old-password-1");
 		doThrow(new ApiException(HttpStatus.CONFLICT, "TARGET_ACCOUNT_DEACTIVATED"))
-				.when(links).issueMailedLink(any(), any(), any());
+				.when(links).issueMailedLink(any(), any(), any(), anyBoolean());
 
 		// when a mailed reset is requested
 		ApiException thrown = assertThrows(ApiException.class, () -> service.requestMailed(email));
