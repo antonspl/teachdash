@@ -1,7 +1,9 @@
 package com.teachdash.accounts.domain;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doThrow;
@@ -41,7 +43,22 @@ class PasswordResetServiceTest extends SameThreadResetTest {
 	}
 
 	@Test
-	@DisplayName("An ApiException that is not a throttle or an undeliverable address propagates")
+	@DisplayName("An undeliverable address returns normally and stores no link and no mail job")
+	void anUndeliverableAddressReturnsNormally() {
+		// given an active teacher whose address is valid but undeliverable
+		String email = "\"c,d\"@example.com";
+		UUID teacherId = createTeacher(email, "old-password-1");
+
+		// when a mailed reset is requested
+		assertDoesNotThrow(() -> service.requestMailed(email));
+
+		// then no link is stored and no mail job exists
+		assertEquals(0, tokenCount(teacherId));
+		assertTrue(mailJobs().isEmpty());
+	}
+
+	@Test
+	@DisplayName("An ApiException that is not an undeliverable address propagates")
 	void anotherApiExceptionPropagates() {
 		// given an active teacher and a link service that refuses with a deactivation conflict
 		String email = address("anna.service.propagates");
