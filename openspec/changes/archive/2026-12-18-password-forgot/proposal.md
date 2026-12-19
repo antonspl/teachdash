@@ -2,7 +2,7 @@
 
 ## Clarifications
 
-Issue #522. The run is unattended; every gate and question is delegated to the main agent. Items 1-4 are the engineer's decisions; D1-D19 were decided by the main agent on the engineer's delegation (unattended run), taking the option easiest to undo.
+Issue #522. The run is unattended; every gate and question is delegated to the main agent. Items 1-4 are the engineer's decisions; D1-D20 were decided by the main agent on the engineer's delegation (unattended run), taking the option easiest to undo.
 
 Engineer's decisions:
 
@@ -35,6 +35,7 @@ Decided by the main agent on the engineer's delegation (unattended run):
 - **D18 Merge (decided by the main agent on the engineer's delegation).** origin/main (PR #783 mail-links-students with accounts R7, R17 modified and student-enrolment R16 per-teacher limit, #781, #782, #791) merged with a merge commit; one conflict in `application.properties`, both sides' limits kept; the accounts spec auto-merged (main's R7, R17 plus this change's R18, R19).
 
 - **D19 Approved tests changed (decided by the orchestrator on the engineer's delegation).** `PasswordResetSwallowTest`'s R18-S12 test is replaced by the rewritten R18-S12; `PasswordResetServiceTest`'s throttled case is deleted (unreachable after D17) and replaced by a case that checks the self-service reset skips the shared throttle; its propagation case is kept with the stub updated to the new overload. `PasswordLinkService.queueLinkMail` calls the 4-argument `MailService.enqueue` when throttled so the approved `StudentMailFailureSmtpModeTest` stubs (from main, PR #783) stay unedited. Engineer must look. Undo: restore the old tests and the old call.
+- **D20 Shared test base (decided by the orchestrator on the engineer's delegation).** `ApiTest` sets `APP_BASE_URL` (`http://localhost:5173`, unchanged) through `@SpringBootTest(properties = ...)` instead of `@DynamicPropertySource`, so a test class can override it with `@TestPropertySource` (R18-S19). No assertion changed. Undo: move it back and give R18-S19 its own base class.
 
 Research (two angles, done): A, the backend issuance path, mail outbox, limiters, security config and logging; B, the interaction of the spec with R7, R8, R16, R17 and PR #783. Conclusions are in `design.md` "Context".
 
