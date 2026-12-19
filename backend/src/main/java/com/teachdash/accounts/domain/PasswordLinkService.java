@@ -97,11 +97,17 @@ public class PasswordLinkService {
 	 */
 	@Transactional
 	public User issueMailedLink(UUID userId, UUID issuerId, TokenPurpose purpose) {
+		return issueMailedLink(userId, issuerId, purpose, true);
+	}
+
+	/** As above; {@code throttled=false} skips the shared per-address mail throttle (self-service reset only). */
+	@Transactional
+	public User issueMailedLink(UUID userId, UUID issuerId, TokenPurpose purpose, boolean throttled) {
 		String link = purpose == TokenPurpose.RESET_PASSWORD
 				? issueResetLink(userId, issuerId)
 				: issueSetPasswordLink(userId, issuerId);
 		User user = users.findById(userId).orElseThrow(() -> ApiException.notFound());
-		queueLinkMail(user.getEmail(), user.getNativeLanguage(), purpose, link);
+		queueLinkMail(user.getEmail(), user.getNativeLanguage(), purpose, link, throttled);
 		return user;
 	}
 
@@ -118,9 +124,21 @@ public class PasswordLinkService {
 	/** Queues the mail that carries the link, in the template and language of the purpose. */
 	@Transactional
 	public void queueLinkMail(String email, String nativeLanguage, TokenPurpose purpose, String link) {
+		queueLinkMail(email, nativeLanguage, purpose, link, true);
+	}
+
+	private void queueLinkMail(
+			String email, String nativeLanguage, TokenPurpose purpose, String link, boolean throttled) {
 		requireDeliverable(email);
 		String template = purpose == TokenPurpose.RESET_PASSWORD ? "reset-password" : "set-password";
-		mail.enqueue(email, template, MailLocale.of(nativeLanguage), Map.of("link", link));
+		MailLocale locale = MailLocale.of(nativeLanguage);
+		Map<String, String> params = Map.of("link", link);
+		if (throttled) {
+			mail.enqueue(email, template, locale, params);
+		}
+		else {
+			mail.enqueue(email, template, locale, params, false);
+		}
 	}
 
 	private String store(UUID userId, TokenPurpose purpose, UUID issuerId) {

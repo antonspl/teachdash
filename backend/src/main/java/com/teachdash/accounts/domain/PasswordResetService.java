@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -33,8 +32,8 @@ public class PasswordResetService {
 	}
 
 	/**
-	 * Mails a reset link to the active account with the address, if there is one. A throttled or undeliverable
-	 * address is swallowed outside the transaction, so the rollback leaves no link and no mail job.
+	 * Mails a reset link to the active account with the address, if there is one. An undeliverable address is swallowed outside the
+	 * transaction, so the rollback leaves no link and no mail job. The shared mail throttle is not used (mail R3).
 	 */
 	public void requestMailed(String email) {
 		Optional<User> account = findActive(email);
@@ -43,12 +42,11 @@ public class PasswordResetService {
 		}
 		UUID id = account.get().getId();
 		try {
-			transaction.executeWithoutResult(status -> links.issueMailedLink(id, id, TokenPurpose.RESET_PASSWORD));
+			transaction
+					.executeWithoutResult(status -> links.issueMailedLink(id, id, TokenPurpose.RESET_PASSWORD, false));
 		}
 		catch (ApiException e) {
-			boolean swallowed = e.status() == HttpStatus.TOO_MANY_REQUESTS
-					|| "EMAIL_NOT_DELIVERABLE".equals(e.code());
-			if (!swallowed) {
+			if (!"EMAIL_NOT_DELIVERABLE".equals(e.code())) {
 				throw e;
 			}
 			log.info("Password reset mail not queued: {}", e.code());

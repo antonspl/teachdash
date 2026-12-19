@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.teachdash.accounts.api.dto.LinkResponse;
 import com.teachdash.accounts.api.dto.PasswordResetRequest;
 import com.teachdash.accounts.domain.MailDelivery;
+import com.teachdash.accounts.domain.LocalBaseUrl;
 import com.teachdash.accounts.domain.MailDeliveryProperties;
 import com.teachdash.accounts.domain.PasswordResetEmailLimiter;
 import com.teachdash.accounts.domain.PasswordResetExecutor;
@@ -31,16 +32,19 @@ class PasswordResetController {
 	private final PasswordResetService resets;
 	private final PasswordResetExecutor executor;
 	private final MailDeliveryProperties delivery;
+	private final LocalBaseUrl baseUrl;
 
 	PasswordResetController(
 			PasswordResetEmailLimiter emailLimiter,
 			PasswordResetService resets,
 			PasswordResetExecutor executor,
-			MailDeliveryProperties delivery) {
+			MailDeliveryProperties delivery,
+			LocalBaseUrl baseUrl) {
 		this.emailLimiter = emailLimiter;
 		this.resets = resets;
 		this.executor = executor;
 		this.delivery = delivery;
+		this.baseUrl = baseUrl;
 	}
 
 	@PostMapping
@@ -48,6 +52,9 @@ class PasswordResetController {
 		emailLimiter.acquire(request.email());
 		if (delivery.delivery() == MailDelivery.SMTP) {
 			submitMailed(request.email());
+			return ResponseEntity.accepted().build();
+		}
+		if (!baseUrl.isLocal()) {
 			return ResponseEntity.accepted().build();
 		}
 		Optional<String> link = resets.requestLink(request.email());
