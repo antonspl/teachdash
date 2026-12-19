@@ -19,6 +19,12 @@
 - [x] 3.4 Implement the controller (remove the stub marker): validation, the address limiter, then the executor in `smtp` mode or the inline call returning `{link}` in `response` mode, and the executor bean with a bounded queue, a rejected submit dropped with the same 202 (design D1); `PasswordResetRequest` strips the address in its compact constructor and `toString` hides it (design D3); verify R18-S1, R18-S10, R18-S11, R18-S14 to R18-S18 pass
 - [x] 3.5 Run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`; verify the full suite is green and the approved tests are unchanged
 
+## 4. Final-review fixes (D16, D17)
+
+- [x] 4.1 Spec and docs: R18 (loopback rule, no mail R3 slot), R18-S10 GIVEN, R18-S12 rewritten, R18-S19 to R18-S21, mail R3 MODIFIED, proposal D16-D18 and design updated; synced into `openspec/specs/`
+- [ ] 4.2 Production code: the loopback check helper built from `APP_BASE_URL` and its use in the controller or service (empty 202 with no lookup on a non-loopback base URL in `response` mode); the skip of the shared mail throttle for the self-service enqueue; removal of the mail-throttle 429 swallow branch; fix the stale `teachdash.mail.delivery` comment in `application.properties`
+- [ ] 4.3 Tests: R18-S10 GIVEN (`http://localhost:5173`), R18-S12 rewrite, R18-S19, R18-S20 (unit level), R18-S21, and the throttled case of `PasswordResetServiceTest`; run `./gradlew cleanTest test` and `scripts/check-scenario-coverage.sh`
+
 ## Workflow follow-up
 
 - Code review gate: the review runs, then the engineer approves the code in the PR.

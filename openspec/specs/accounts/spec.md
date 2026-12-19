@@ -1052,7 +1052,7 @@ The link check SHALL be limited per client IP key as in R14, before CSRF and val
 - **THEN** the use from IP 2 is 200, not 429, and the request from IP 1 is 429 with code `RATE_LIMITED`
 
 ### Requirement: R18 A forgotten password is reset by a mailed link
-`POST /api/password-resets` with an `email` SHALL need no session (CSRF applies) and answer the same 202 for every well-formed address. An active account of any role gets a new reset link (R7) mailed in its language; others get nothing. In `smtp` mode (R17) the body is empty and the answer comes before the lookup. In `response` mode, a further link-returning endpoint beside those of R17, the body is `{link}` for an active account and nothing is mailed. Bad input gets 400 (R11).
+`POST /api/password-resets` with an `email` SHALL need no session (CSRF applies) and answer the same 202 for every well-formed address. An active account gets a mailed reset link (R7), using no mail R3 slot (R19 limits it); others get nothing. In `smtp` mode (R17) the body is empty, sent before the lookup. In `response` mode (nothing mailed) the body is `{link}` for an active account only if the `APP_BASE_URL` host is `localhost`, `127.0.0.1` or `[::1]`, else empty. Bad input: 400 (R11).
 
 #### Scenario: accounts/R18-S1 Known, unknown and deactivated addresses get the same answer
 - **GIVEN** `smtp` mode, an active teacher with a password, a deactivated teacher with a password, and an address with no account
@@ -1100,7 +1100,7 @@ The link check SHALL be limited per client IP key as in R14, before CSRF and val
 - **THEN** the response is 202 and one mail goes to "anna.r18s9@example.com"
 
 #### Scenario: accounts/R18-S10 Response mode returns the link for an active account only
-- **GIVEN** `response` mode, an active teacher with a password, a deactivated teacher and an address with no account
+- **GIVEN** `response` mode, `APP_BASE_URL` `http://localhost:5173` (a loopback host), an active teacher with a password, a deactivated teacher and an address with no account
 - **WHEN** a visitor requests a password reset for the three addresses, and the returned link is used with `POST /api/password-links`
 - **THEN** the response for the active teacher is 202 with exactly the property `link` and the link sets a password, the other two are 202 with an empty body with no link stored for them, and no `mail.send` job exists for any of the three
 
@@ -1109,10 +1109,10 @@ The link check SHALL be limited per client IP key as in R14, before CSRF and val
 - **WHEN** a visitor requests a password reset for the teacher and for the unknown address
 - **THEN** both responses are 202 with an empty body while no link is stored and no `mail.send` job exists, and after the executor is released the teacher has one new link and one mail job and the unknown address has nothing
 
-#### Scenario: accounts/R18-S12 A throttled mail is swallowed
-- **GIVEN** `smtp` mode, an active teacher with a password and an unused link, and the teacher's address has already used its 5 mails of the hour (mail R3)
-- **WHEN** a visitor requests a password reset for the address and the worker runs due jobs
-- **THEN** the response is 202 with an empty body, no new link is stored, the older link still sets the password, and no new mail is sent
+#### Scenario: accounts/R18-S12 Public requests do not use the admin's mail slots
+- **GIVEN** `smtp` mode and an active teacher with a password, visitors requested password resets for the teacher's address up to the R19 address limit, and the worker ran due jobs
+- **WHEN** the admin requests a reset link for the teacher (R16) five times within the hour, then a sixth time
+- **THEN** the five requests are 202 with `mailedTo`, each with one mail job, and the sixth is 429 with code `RATE_LIMITED` (the shared limit still holds for admin mail)
 
 #### Scenario: accounts/R18-S13 An undeliverable address is swallowed
 - **GIVEN** `smtp` mode and an active teacher with the email `"c,d"@example.com` and an unused link
@@ -1143,6 +1143,21 @@ The link check SHALL be limited per client IP key as in R14, before CSRF and val
 - **GIVEN** `smtp` mode, an active teacher with a password, and the background executor of the reset work replaced by one that rejects every task
 - **WHEN** a visitor requests a password reset for the teacher and the worker runs due jobs
 - **THEN** the response is 202 with an empty body and the same headers as for an unknown address, no link is stored, and no `mail.send` job exists
+
+#### Scenario: accounts/R18-S19 Response mode on a base URL that is not local returns nothing
+- **GIVEN** `response` mode, `APP_BASE_URL` `http://school.example`, an active teacher with a password, the admin account, a deactivated teacher and an address with no account
+- **WHEN** a visitor requests a password reset for each of the four addresses
+- **THEN** all four responses are 202 with the same headers (apart from `Date`) and an empty body, no link is stored for any of them, no `mail.send` job exists and no mail is sent
+
+#### Scenario: accounts/R18-S20 Only a loopback host counts as a local base URL
+- **GIVEN** the base URLs `http://localhost:5173`, `http://LOCALHOST:8081`, `http://127.0.0.1:8080`, `http://[::1]:5173`, `http://school.example`, `http://localhost.evil.example`, `http://localhost@evil.example`, `http://127.0.0.1.evil.example` and a value with no host
+- **WHEN** each is checked as the `APP_BASE_URL` of `response` mode
+- **THEN** the first four are local and the other five are not
+
+#### Scenario: accounts/R18-S21 A self-service reset mails although the shared mail budget is spent
+- **GIVEN** `smtp` mode and an active teacher whose address has used its 5 mails of the hour (mail R3) from admin-issued links
+- **WHEN** a visitor requests a password reset for the address and the worker runs due jobs
+- **THEN** the response is 202 with an empty body, a new link is stored and one `reset-password` mail is sent
 
 ### Requirement: R19 Password reset requests are rate limited
 `POST /api/password-resets` SHALL be limited per client IP key (R14), 10 requests per 10 minutes by default, and per normalised address from any IP, 3 per hour by default. Every well-formed request counts for its address, unknown ones too. A request over a limit MUST get 429 `RATE_LIMITED` with `Retry-After` in whole seconds and do no account work. The IP limit runs before CSRF and validation. A full store lets a new IP key through uncounted and evicts below-limit address keys first.
