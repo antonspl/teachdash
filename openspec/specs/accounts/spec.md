@@ -1052,7 +1052,7 @@ The link check SHALL be limited per client IP key as in R14, before CSRF and val
 - **THEN** the use from IP 2 is 200, not 429, and the request from IP 1 is 429 with code `RATE_LIMITED`
 
 ### Requirement: R18 A forgotten password is reset by a mailed link
-`POST /api/password-resets` with an `email` SHALL need no session (CSRF applies) and answer the same 202 for every well-formed address. An active account gets a mailed reset link (R7), using no mail R3 slot (R19 limits it); others get nothing. In `smtp` mode (R17) the body is empty, sent before the lookup. In `response` mode (nothing mailed) the body is `{link}` for an active account only if the `APP_BASE_URL` host is `localhost`, `127.0.0.1` or `[::1]`, else empty. Bad input: 400 (R11).
+`POST /api/password-resets` SHALL need no session (CSRF applies) and answer 202 for every well-formed address. An active account gets a mailed reset link (R7) using no mail R3 slot (R19 limits it); others get nothing. In `smtp` mode (R17) the body is empty, sent before the lookup. In `response` mode the body is `{link}` for an active account if the `APP_BASE_URL` host is `localhost`, `127.0.0.1` or `[::1]`; on any other host it is empty, with no lookup, link or mail. Bad input: 400 (R11).
 
 #### Scenario: accounts/R18-S1 Known, unknown and deactivated addresses get the same answer
 - **GIVEN** `smtp` mode, an active teacher with a password, a deactivated teacher with a password, and an address with no account
@@ -1150,9 +1150,9 @@ The link check SHALL be limited per client IP key as in R14, before CSRF and val
 - **THEN** all four responses are 202 with the same headers (apart from `Date`) and an empty body, no link is stored for any of them, no `mail.send` job exists and no mail is sent
 
 #### Scenario: accounts/R18-S20 Only a loopback host counts as a local base URL
-- **GIVEN** the base URLs `http://localhost:5173`, `http://LOCALHOST:8081`, `http://127.0.0.1:8080`, `http://[::1]:5173`, `http://school.example`, `http://localhost.evil.example`, `http://localhost@evil.example`, `http://127.0.0.1.evil.example` and a value with no host
+- **GIVEN** the base URLs `http://localhost:5173`, `http://LOCALHOST:8081`, `http://127.0.0.1`, `http://127.0.0.1:8080`, `http://[::1]`, `http://[::1]:5173`, `https://localhost` (the host rule alone; the R17 guard refuses https in `response` mode at start-up), `http://school.example`, `http://localhost.evil.example`, `http://LOCALHOST.example`, `http://localhost.` (trailing dot), `http://localhost@evil.example`, `http://127.0.0.1.evil.example`, `http://127.0.0.2`, `http://[0:0:0:0:0:0:0:1]` and a value with no host
 - **WHEN** each is checked as the `APP_BASE_URL` of `response` mode
-- **THEN** the first four are local and the other five are not
+- **THEN** the first seven are local and the other nine are not
 
 #### Scenario: accounts/R18-S21 A self-service reset mails although the shared mail budget is spent
 - **GIVEN** `smtp` mode and an active teacher whose address has used its 5 mails of the hour (mail R3) from admin-issued links
